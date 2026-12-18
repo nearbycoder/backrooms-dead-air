@@ -1,6 +1,7 @@
 import {Creature,type Species} from '../engine/creature'
 import type {Session} from './session'
 import {type Body} from './physics'
+import {framed,onScreen,perchLift} from './sight'
 import {Pathfinder} from './navigation'
 import {direction} from './records'
 import {clamp,hash,mix,random,smooth,TAU,type Rng} from '../world/math'
@@ -20,7 +21,6 @@ export class Hunter{
   time=0
   age=0
   path:Body[]=[]
-  total=0
   routeRefresh=0
   lost=0
   quiet=0
@@ -37,7 +37,7 @@ export class Hunter{
   maxLift=0
   locator=new Pathfinder()
   rng:Rng
-  armed=false
+  redirection=0
   warning=false
   lastVisible=0
   constructor(public g:Session,public species:Species,source:Body,perch:boolean){
@@ -50,10 +50,8 @@ export class Hunter{
     this.yaw=aim(this,p)
     this.last=copy(p)
     this.goal=copy(this)
-    if(perch){
-      const ceiling=plate.room.h
-      this.maxLift=this.lift=Math.max(.027,ceiling-this.y-1.156)
-    }else this.mode='stalking'
+    if(perch)this.maxLift=this.lift=perchLift(g.world.section(this.x,this.z),source)
+    if(!this.maxLift)this.mode='stalking'
     this.animate(0,false)
   }
   get height(){return this.species==='spool'?.81:1.75}
@@ -119,7 +117,10 @@ export class Hunter{
     const dot=(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)/d
     const vertical=Math.atan2(this.eye-p.eye,d)
     const angle=dot*Math.cos(vertical)*Math.cos(p.pitch)+Math.sin(p.pitch)*Math.sin(vertical)
-    const watched=sight&&angle>.67
+    const camera=g.engine.camera
+    camera.updateMatrixWorld()
+    const watched=sight&&(framed(camera,this.x,this.eye,this.z,.15)||
+      framed(camera,this.x,this.eye-(this.species==='spool'?.17:.624),this.z,.18))
     const light=p.torch&&sight&&angle>.918&&d<14
     return {sight,watched,light,d,pan:direction(p.yaw,dx,dz).pan}
   }
@@ -136,6 +137,9 @@ export class Hunter{
     const sound=game.sound
     const listener=this.species==='listener',spool=this.species==='spool'
     const audible=this.heard(d,sight)
+    const rear=-(this.x-p.x)*Math.sin(p.yaw)-(this.z-p.z)*Math.cos(p.yaw)<-.42*d
+    const bearing=rear?(pan<-.25?'behind you on the left':pan>.25?'behind you on the right':'behind you'):
+      pan<-.32?'on the left':pan>.32?'on the right':'up ahead'
     const facing=Math.cos(aim(this,p)-this.yaw)>-.14
     const seen=sight&&(d<1.75||light||facing&&d<(p.crouch?4.51:p.torch?16.75:11.6))
     const evidence=seen||audible
@@ -150,13 +154,14 @@ export class Hunter{
         sound.ticking(volume,pan)
         this.nextTick=this.time+this.rng.range(1.43,3.11)
         if(!this.warning){
-          this.warning=true;game.caption('A dry ticking above you, '+(pan<-.23?'on the left.':pan>.23?'on the right.':'close by.'),4)
+          this.warning=true;game.caption('Dry ticking overhead, '+bearing+'.',4)
         }
       }else {
         if(spool)sound.scrabble(volume,pan)
         else sound.one('noise',listener?276:616,143,volume*.114,.746,pan,0,3,.08)
         if(!this.warning){
-          this.warning=true;game.caption(spool?'Tiny feet patter across the floor.':'A bell rings. There is a pale mask in the dark.',3.7)
+          this.warning=true
+          game.caption((spool?'Tiny feet patter ':listener?'Fingernails drag along the wall ':'A desk bell rings ')+bearing+'.',3.7)
           if(!spool)sound.ring(pan)
         }
         this.nextTick=this.time+this.rng.range(1.5,3.7)
@@ -170,7 +175,7 @@ export class Hunter{
       this.quiet=clamp(this.quiet+(disturbed?dt:-dt*.63),0,2)
       if(this.age>2.03&&this.quiet>.695){this.setState('dropping');game.caption('The ceiling shifts.');sound.ticking(1,pan)}
       else if(this.age>9.7&&this.lost>6.3&&!watched)return false
-      else if(this.age>18&&d>6){this.setState('dropping')}
+      else if(this.age>18&&d>6&&(!p.crouch||p.torch)){this.setState('dropping')}
     }else if(this.mode==='dropping'){
       const fallTime=Math.sqrt(this.maxLift/4.46)
       this.lift=this.maxLift*(1.-clamp((this.age/fallTime)**2))
@@ -180,9 +185,10 @@ export class Hunter{
       }
     }else{
       if(this.mode!=='retreat'){
-        if(evidence&&this.mode!=='chasing'&&this.time>1.62&&this.age>.46){
+        if(evidence&&this.mode!=='chasing'&&this.time>(listener?1.62:2.73)&&this.age>.46){
           this.setState('chasing')
-          sound.alarm(false,pan);game.caption(pan<-.32?'Rapid footsteps on the left.':pan>.32?'Rapid footsteps on the right.':watched?'It charges.':'Footsteps accelerate behind you.',2.38)
+          sound.alarm(false,pan)
+          game.caption(watched?'It lunges.':'Footsteps accelerate '+bearing+'.',2.38)
           game.pips=Math.max(game.pips,.291)
         }else if(this.mode==='chasing'&&this.lost>2.12){
           this.setState('searching')
@@ -196,13 +202,26 @@ export class Hunter{
           if(this.lost>9.6||this.age>14.2){this.setState('retreat');this.wander(true)}
         }
       }
-      if(this.mode==='retreat'){
-        if(this.time-this.lastVisible>1.9&&this.age>1.21||this.age>16&&d>14)return false
-        if(separation(this,this.goal)<.51)this.wander(true)
-      }
-      if(spool&&light&&this.time-this.lastStun>5.2){
+      if(spool&&light&&this.time-this.lastStun>5.2&&this.mode!=='retreat'){
         this.lastStun=this.time;this.stunned=2.32
         game.caption('It shies away from the beam.');sound.scrabble(.89,pan)
+      }
+      // A flash buys a moment to run. Tracking the Spool through its recoil
+      // drives it off. The Attendant only yields when watched while backing up.
+      const backing=p.vx*(p.x-this.x)+p.vz*(p.z-this.z)>.62*d
+      const hold=spool?light:this.species==='attendant'&&watched&&backing
+      this.redirection=Math.max(0,this.redirection+dt*(hold?1:-1.47))
+      if(this.mode!=='retreat'&&this.redirection>(spool?1.42:1.68)){
+        this.setState('retreat')
+        this.stunned=0
+        this.wander(true)
+        if(spool)sound.scrabble(.45,pan)
+        else sound.ring(pan)
+        game.caption(spool?'The legs fold away from the light.':'The mask turns away.',2.25)
+      }
+      if(this.mode==='retreat'){
+        if(this.time-this.lastVisible>1.9&&this.age>1.21)return false
+        if(separation(this,this.goal)<.51||this.age>.92&&this.currentSpeed<.055&&this.time>=this.nextPlan)this.wander(true)
       }
       const pinned=this.species==='attendant'&&watched&&this.mode!=='retreat'
       const speed=this.stunned>0||pinned?0:
@@ -216,7 +235,7 @@ export class Hunter{
         sound.one('noise',spool?1217:232,spool?674:59,volume,.26,pan)
         sound.one('sine',spool?232:123,45,volume*.73,.19,pan,.026)
       }
-      if(this.mode==='chasing'&&this.time>3&&this.age>.73&&d<.97&&Math.abs(this.y-p.y)<.77&&sight&&speed>0){
+      if(this.mode==='chasing'&&this.time>3&&this.age>.73&&d<.97&&Math.abs(this.y-p.y)<.77&&sight&&speed>0&&game.world.clear(this,p,this.species==='spool'?.41:.78,.096)){
         this.yaw=aim(this,p)
         this.setState('caught');sound.alarm(true,pan);game.caption('The tape snags.')
       }
@@ -261,11 +280,13 @@ export class Hunt{
   next=0
   pan=0
   count=0
+  encountered=new Set<Species>()
   escaped=0
   last?:Species
   constructor(public g:Session){}
   reset(){
     this.end()
+    this.encountered.clear()
     this.count=this.escaped=0
     this.last=undefined
     this.rng=random(hash(this.g.seed,1988))
@@ -293,16 +314,19 @@ export class Hunt{
   spawnPoint(species:Species){
     const g=this.g,p=g.player,rng=this.rng
     let best:Body|undefined,top=-Infinity
+    const camera=g.engine.camera
+    camera.updateMatrixWorld()
     const consider=(x:number,z:number,bonus:number)=>{
       const d=Math.hypot(x-p.x,z-p.z)
       if(d<6.8||d>17||!g.exploration.decorations.has(where(x,z)))return
       const area=g.world.section(x,z),y=g.world.floor(x,z,p.y)
       if(!g.world.free(x,z,y,.514,species==='spool'?1.06:2.32)||Math.abs(y-p.y)>.49)return
       const facing=(-(x-p.x)*Math.sin(p.yaw)-(z-p.z)*Math.cos(p.yaw))/d
-      const canSee=g.world.clear(p,{x,y,z},1.35)
-      if(canSee&&facing>-.14)return
+      const at={x,y,z},lift=species==='listener'?perchLift(area,at):0
+      const canSee=g.world.clear(p,at,1.35)
+      if(canSee&&facing>-.14||onScreen(camera,g.world,at,lift,species==='spool'))return
       const r=bonus+(canSee?1.65:facing*1.31)+rng()*.71-Math.abs(d-10)*.137-
-        (species==='listener'&&area.room.h>4.4?1.64:0)
+        (species==='listener'?(!lift?3.34:lift>3.24?1.64:0):0)
       if(r>top){top=r;best={x,y,z}}
     }
     if(species==='listener')for(const sec of g.world.around(p.x,p.z,16)){
@@ -319,6 +343,7 @@ export class Hunt{
     this.end()
     this.hunter=new Hunter(this.g,species,at,perch)
     this.last=species;this.count++
+    this.encountered.add(species)
     return true
   }
   tick(dt:number){

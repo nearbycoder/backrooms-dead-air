@@ -12,12 +12,12 @@ export function snapshot(g:Session){
     reels:[...g.reels],tapes:[...g.tapes],studied:[...g.studied],
     outside:g.crossings.returnDoor,seen:[...g.crossings.seen],photos:[...g.crossings.photos],beyond:e.beyond,
     tracking:e.tracking,bonus:e.bonus,pairs:[...e.pairs],marks:[...e.marks],
-    hunt:{next:h.next,count:h.count,escaped:h.escaped,last:h.last},
+    hunt:{next:h.next,count:h.count,escaped:h.escaped,last:h.last},encountered:[...h.encountered],
     enemy:m?{
       x:m.x,y:m.y,z:m.z,species:m.species,mode:m.mode,yaw:m.yaw,
       time:m.time,age:m.age,goal:m.goal,last:m.last,lost:m.lost,quiet:m.quiet,
       lift:m.lift,maxLift:m.maxLift,phase:m.phase,lastStride:m.lastStride,
-      lastVisible:m.lastVisible,stunned:m.stunned,lastStun:m.lastStun
+      redirection:m.redirection,lastVisible:m.lastVisible,stunned:m.stunned,lastStun:m.lastStun
     }:undefined
   }
 }
@@ -50,6 +50,7 @@ export function readRun():Save|undefined{
       if(!gate||gate.id!==o.id||gate.x!==o.x||gate.z!==o.z||gate.a!==o.a||s.enemy)return
       if(Math.max(Math.abs(p.x),Math.abs(p.z))>35)return
     }
+    if((s.encountered??[]).some(k=>!['listener','attendant','spool'].includes(k)))return
     if(s.enemy&&!['listener','attendant','spool'].includes(s.enemy.species))return
     return s
   }catch{return}
@@ -63,6 +64,7 @@ export async function restore(g:Session,s:Save){
   g.crossings.seen=new Set(s.seen);g.crossings.photos=new Set(s.photos)
   e.beyond=s.beyond??false;e.bonus=s.bonus;e.tracking=s.tracking;e.lastHint=s.elapsed
   Object.assign(g.hunt,s.hunt)
+  g.hunt.encountered=new Set(s.encountered??(s.hunt.last?[s.hunt.last]:[]))
   const p=g.player,epoch=g.epoch
   Object.assign(p,s.player,{rise:s.player.y,duck:s.player.crouch?1:0})
   g.sound.nextCreak=g.time+14

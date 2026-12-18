@@ -52,3 +52,14 @@ canvas.extended{position:absolute;inset:0;width:100%;height:100%;pointer-events:
 .replay:hover{background:#ffda6914;border-color:var(--gold)}
 .tape{display:block;aspect-ratio:4 / 3;width:100%;background:#060706;margin-top:13px;max-height:52dvh;scroll-margin:1.8em}
 .tape::cue{font-size:1.1em;color:#fbf6df;background-color:#0b0909d9}
+
+.survey-controls{display:flex;gap:5px;margin:18px 0 11px}
+.survey-controls button,.survey-controls select{display:flex;align-items:center;justify-content:center;height:40px;background:#ffffff08;border:1px solid var(--line);font:500 12px var(--mono)}
+.survey-controls button{flex:0 0 41px}
+.survey-controls select{min-width:0;flex:1;color:var(--light);padding:0 10px;background:#211f16}
+.survey-controls svg{width:18px;height:18px}
+.survey-controls button:enabled:hover{color:var(--gold);border-color:currentColor}
+.blueprint{margin:0;padding:17px;background:#182728;color:#e2e9d9;border:1px solid #adcaca47;font:500 11px var(--mono);letter-spacing:.05em;text-transform:uppercase}
+.blueprint svg{fill:currentColor;height:auto;aspect-ratio:1;display:block;width:min(100%,262px);margin:18px auto;background-image:linear-gradient(#c8e7d624 1px,transparent 1px),linear-gradient(90deg,#c8e7d624 1px,transparent 1px);background-size:calc(100% / 12) calc(100% / 12);outline:1px solid #c8e7d633}
+.blueprint figcaption,.blueprint>div{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between}
+.blueprint strong{font-weight:500;color:var(--gold)}

@@ -29,6 +29,12 @@ export class Controls {
     document.addEventListener('pointerlockchange',()=>{
       const hadLock=this.lockAttempt
       this.lockAttempt=document.pointerLockElement===canvas
+      // A menu can open while requestPointerLock is still in flight.
+      if(this.lockAttempt&&!this.playing){
+        this.lockAttempt=false
+        document.exitPointerLock()
+        return
+      }
       if(this.lockAttempt){this.lockTime=performance.now();$('dragHelp').hidden=true}
       if(this.playing&&hadLock&&!this.lockAttempt)this.action('pause')
     })
@@ -125,7 +131,7 @@ export class Controls {
     this.lock()
   }
   stop(){
-    this.playing=false;this.keys.clear()
+    this.playing=this.lockAttempt=false;this.keys.clear()
     this.dx=this.dy=0;this.looking=undefined
     this.releaseStick()
     $('pad').hidden=true

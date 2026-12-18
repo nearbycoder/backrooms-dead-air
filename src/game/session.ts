@@ -129,6 +129,11 @@ export class Session {
   }
   pause(page:UIScreen='pause'){
     if(!this.live||this.paused)return
+    if(!this.gameOver&&this.hunt.hunter?.mode==='caught'){
+      // Leaving the window during the final shot still ends this recording.
+      this.finish(false)
+      return
+    }
     this.paused=true
     this.saved=saveRun(this)
     this.controls.stop();this.sound.setMode('silence')
@@ -233,7 +238,7 @@ export class Session {
         this.stream.waiting=0
         this.elapsed+=dt
       }
-      this.studied.add(this.current.key)
+      if(!this.world.outside)this.studied.add(this.current.key)
     }
     if(this.fx.exposureLock&&this.time>this.lockUntil)this.fx.exposureLock=false
     const sec=this.current

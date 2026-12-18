@@ -7,6 +7,7 @@ import {records} from '../game/records'
 import {presets,qualitySize,initialLevel} from '../engine/quality'
 import {type Preferences,$,touchDevice,stamp} from './config'
 import type {Session} from '../game/session'
+import {survey,planIndex,bindSurvey} from './survey'
 import {icon} from './icons'
 export type Screen='continue'|'settings'|'guide'|'about'|'pause'|'log'|'lost'|'won'|'trailer'|'error'
 type Go='abandon'|'continue'|'new'|'seek'|'tune'|'resume'|'back'|'play'|'quit'|'fullscreen'|'settings'|'guide'|'log'|'retry'
@@ -81,6 +82,7 @@ export class Menus {
     this.page=page;this.modal.classList.toggle('cinema',page==='trailer')
     const g=this.game(),f=this.prefs
     let html=''
+    let plans:number[]=[]
     if(page==='continue'){
       const save=readRun()
       html=heading('Recorded on this device','Continue?')+
@@ -128,8 +130,12 @@ export class Menus {
       row('Time',stamp(g.time))+row('Explored',Math.round(g.player.dist)+' m')+row('Tapes recovered',g.tapes.size+' / 8')+
       '<div class="stack">'+button('resume','Resume','play','play')+button('log','Tape log')+button('guide','How to play')+button('settings','Settings')+(g.saved?button('quit','Save and return to menu'):'')+button('abandon','End run','bare')+'</div>'
     }else if(page==='log'&&g){
+      if(g.fallen)plans=survey(g.seed,g.studied)
       html=heading('Field recordings','Tape log')+row('Found',g.tapes.size+' / 8')+
         '<p>'+(g.tapes.size===8?'All eight tapes are here. Follow the ringing phone.':'Follow the static. Track the nearest missing tape with '+(g.controls.touch?'the signal button.':'R.'))+'</p>'+
+        (g.fallen?planIndex(plans.length):'')+
+        (g.hunt.encountered.size?'<details class="entry" id="field-notes"><summary>Encounter notes<small>'+g.hunt.encountered.size+' / 3</small></summary>'+
+          [...g.hunt.encountered].map(type=>'<p><b>'+names[type]+'</b><br>'+escapeTip[type]+'</p>').join('')+'</details>':'')+
         Object.entries(records).map(([zone,entry],i)=>g.tapes.has(zone)?'<details class="entry"><summary>0'+(i+1)+'　'+entry.title+'<small>'+entry.district+'</small></summary><p>'+entry.fragment+'</p>'+replay('tape-'+zone)+'<p class="fine">'+entry.tip+'</p></details>':row('0'+(i+1)+'　'+entry.district,'Missing')).join('')+
         (g.crossings.seen.size?'<h3>Beyond the doors</h3>'+row('Photographs',g.crossings.photos.size+' / 8')+
         '<p>Walk through an open doorway to cross. The signal tracks the photograph first, then the way back.</p>'+
@@ -161,6 +167,7 @@ export class Menus {
       if(!f.audio)video.textTracks[0].mode='showing'
     }
     if(page==='log'){
+      bindSurvey(plans)
       for(const row of this.content.querySelectorAll<HTMLDetailsElement>('details')){
         row.ontoggle=()=>{if(!row.open&&row.querySelector('video'))this.stopVideo()}
       }
