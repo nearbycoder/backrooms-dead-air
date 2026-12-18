@@ -87,7 +87,7 @@ export class LastReturn {
     if (this.label === text) return
     this.label = text
     $('usePrompt').hidden = !text
-    $('usePrompt').innerHTML = text && (this.g.controls.touch ? '' : '<kbd>E</kbd>') + text
+    $('usePrompt').innerHTML = text && this.g.controls.interactLabel + text
     document.querySelector('[data-pad=use]')?.classList.toggle('active', !!text)
   }
   use(action: 'use' | 'signal' | 'chalk') {

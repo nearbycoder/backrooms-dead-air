@@ -13,6 +13,7 @@ const cases = [
   'return',
   'first-run',
   'mobile',
+  'controller',
   'graphics',
   'lighting',
   'doors',

@@ -256,7 +256,7 @@ export class Exploration {
       g.message(
         g.controls.touch
           ? 'Get closer, or tap the signal button to find a tape.'
-          : 'Move closer. Press R to track a signal.',
+          : 'Move closer. Press ' + g.controls.signalKey + ' to track a signal.',
         2.5,
       )
       return
@@ -317,7 +317,7 @@ export class Exploration {
         g.tapes.size === 1
           ? g.controls.touch
             ? 'Tap the signal button to track another.'
-            : 'Press R to track another signal.'
+            : 'Press ' + g.controls.signalKey + ' to track another signal.'
           : ''
       g.message(
         g.tapes.size === 8
@@ -404,7 +404,7 @@ export class Exploration {
           street: 'Open front door',
           reel: 'Take master reel',
         }[spot.kind]
-        $('usePrompt').innerHTML = (g.controls.touch ? '' : '<kbd>E</kbd>') + text
+        $('usePrompt').innerHTML = g.controls.interactLabel + text
         document.querySelector('[data-pad=use]')?.classList.add('active')
       } else document.querySelector('[data-pad=use]')?.classList.remove('active')
     }
@@ -418,7 +418,7 @@ export class Exploration {
         g.message(
           g.controls.touch
             ? 'Tap the signal to find what was left here.'
-            : 'Press R to trace a signal outside the maze.',
+            : 'Press ' + g.controls.signalKey + ' to trace a signal outside the maze.',
           4.7,
         )
       this.lastHint = g.time
@@ -435,7 +435,10 @@ export class Exploration {
         g.message(
           g.controls.touch
             ? 'Tap the radio signal to locate a tape.'
-            : 'R tracks the nearest missing recording. Q marks a wall.',
+            : g.controls.signalKey +
+                ' tracks the nearest missing recording. ' +
+                (g.controls.gamepad ? 'LB' : 'Q') +
+                ' marks a wall.',
           4.24,
         )
       this.lastHint = g.elapsed

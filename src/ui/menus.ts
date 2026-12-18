@@ -179,7 +179,7 @@ export class Menus {
             row(k as string, Array.isArray(v) ? v.map((t) => '<kbd>' + t + '</kbd>').join(' ') : v),
           )
           .join('') +
-        '<p class="fine">A standard controller also works. Use the sticks to move and look, A to interact, X for the flashlight, Y to track a signal, and Start to pause.</p>' +
+        '<p class="fine">A standard controller also works. Use the sticks to move and look, A to interact, X for the flashlight, Y to track a signal, and Start to pause. Use the D-pad to navigate menus and adjust sliders. A selects and B goes back.</p>' +
         '<div class="tools">' +
         button('back', g?.live ? 'Back' : 'Got it', 'play') +
         '</div>'
@@ -283,7 +283,7 @@ export class Menus {
             : g.tapes.size === 8
               ? 'All eight tapes are here. Follow the ringing phone.'
               : 'Follow the static. Track the nearest missing tape with ' +
-                (g.controls.touch ? 'the signal button.' : 'R.')) +
+                (g.controls.touch ? 'the signal button.' : g.controls.signalKey + '.')) +
         '</p>' +
         (g.fallen || g.archive.count ? g.plans.planIndex(plans.length, g.archive) : '') +
         (g.hunt.encountered.size
@@ -447,7 +447,12 @@ export class Menus {
     if (page === 'settings') this.bindSettings()
     if (!this.modal.open) this.modal.showModal()
     this.modal.scrollTop = 0
-    this.content.querySelector<HTMLElement>('button.play')?.focus({ preventScroll: true })
+    const primary = this.content.querySelector<HTMLElement>('button.play')
+    const padFocus = document.body.classList.contains('using-pad')
+      ? this.content.querySelector<HTMLElement>('input:enabled,button:enabled,video[controls],summary')
+      : null
+    const initial = padFocus ?? primary
+    initial?.focus({ preventScroll: true })
     this.modal.scrollTop = 0
   }
   bindSettings() {

@@ -22,7 +22,7 @@ export class Stockroom {
     this.prompt = value
     el.hidden = !value
     document.querySelector('[data-pad=use]')?.classList.toggle('active', !!value)
-    el.innerHTML = value && (this.g.controls.touch ? '' : '<kbd>E</kbd>') + value
+    el.innerHTML = value && this.g.controls.interactLabel + value
   }
   get near() {
     const p = this.g.player
@@ -168,7 +168,7 @@ export class Stockroom {
       g.message(
         g.controls.touch
           ? 'Follow the static. Tap the hand to take a tape.'
-          : 'Follow the static. Press E to take a tape.',
+          : 'Follow the static. Press ' + g.controls.interactKey + ' to take a tape.',
         6,
       )
     }

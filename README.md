@@ -39,6 +39,8 @@ The game saves a live trip in this browser when local storage is available. It s
 | Compare bounced light | G | Settings |
 | Fullscreen | M | Settings |
 
+In menus, use the D-pad to move and adjust sliders. Press A to select and B to go back. The right stick scrolls long pages. Start begins a run from the title screen and resumes from the pause screen.
+
 On a touchscreen, drag on the left to walk and on the right to look. Use the hand to interact. Running and crouching are toggles. The radio normally gives a direct bearing. **Guide radio through passages** turns its arrow toward walkable openings and keeps it tuned to one destination. The distance stays a straight-line measurement.
 
 The game contains sudden noises, pursuit and intermittent flashing lights. Settings include light flashes, camera motion, film grain, field of view, exposure, narration and sound captions.

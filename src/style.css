@@ -57,6 +57,7 @@ a {
   color: var(--gold);
   text-underline-offset: 4px;
 }
+body.using-pad :is(button, input, select, summary, video):focus,
 button:focus-visible,
 a:focus-visible,
 input:focus-visible {

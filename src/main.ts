@@ -1,6 +1,7 @@
 import { readRun, forgetRun, type Save } from './game/save'
 import './style.css'
 import './game.css'
+import { menuController } from './ui/controller'
 import { icons } from './ui/icons'
 import { readSettings, saveSettings, $ } from './ui/config'
 import { Menus, type Screen } from './ui/menus'
@@ -325,3 +326,4 @@ document.addEventListener('visibilitychange', () => {
 
 // The cover can finish painting before the module arrives on a slow connection.
 $('home').removeAttribute('inert')
+menuController(() => !!game?.controls.playing)

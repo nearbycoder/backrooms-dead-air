@@ -1,3 +1,4 @@
+import { buttonEdges, readPad } from '../ui/controller'
 import { clamp } from '../world/math'
 import { $, type Preferences, touchDevice } from '../ui/config'
 export type Action = 'torch' | 'use' | 'signal' | 'chalk' | 'pause' | 'bounce' | 'log' | 'fullscreen'
@@ -13,6 +14,14 @@ const keys: Record<string, Action> = {
   KeyJ: 'log',
   KeyM: 'fullscreen',
 }
+const padActions: readonly [number, Action][] = [
+  [0, 'use'],
+  [2, 'torch'],
+  [3, 'signal'],
+  [4, 'chalk'],
+  [8, 'log'],
+  [9, 'pause'],
+]
 export class Controls {
   keys = new Set<string>()
   playing = false
@@ -26,7 +35,6 @@ export class Controls {
   my = 0
   lx = 0
   ly = 0
-  gameButtons: number[] = []
   touchRun = false
   touchDuck = false
   lockAttempt = false
@@ -34,9 +42,31 @@ export class Controls {
   lockTime = 0
   gpRun = false
   gpDuck = false
-  gamepad = false
+  get gamepad() {
+    return document.body.classList.contains('using-pad')
+  }
   get touch() {
-    return touchDevice() || this.prefs.touch
+    return !this.gamepad && (touchDevice() || this.prefs.touch)
+  }
+  get signalKey() {
+    return this.gamepad ? 'Y' : 'R'
+  }
+  get interactKey() {
+    return this.gamepad ? 'A' : 'E'
+  }
+  get interactLabel() {
+    return this.touch ? '' : '<kbd>' + this.interactKey + '</kbd>'
+  }
+  private padMode = false
+  private syncDevice() {
+    if (this.gamepad === this.padMode) return
+    this.padMode = this.gamepad
+    $('pad').hidden = !this.touch
+    if (this.padMode) $('dragHelp').hidden = true
+    const prompt = $('usePrompt')
+    if (prompt.hidden) return
+    prompt.querySelector('kbd')?.remove()
+    if (!this.touch) prompt.insertAdjacentHTML('afterbegin', this.interactLabel)
   }
   constructor(
     public canvas: HTMLCanvasElement,
@@ -159,7 +189,7 @@ export class Controls {
     setTimeout(() => ($('dragHelp').hidden = true), 5000)
   }
   lock() {
-    if (this.touch || document.pointerLockElement === this.canvas) return
+    if (this.gamepad || this.touch || document.pointerLockElement === this.canvas) return
     try {
       if (this.canvas.requestPointerLock) {
         const result = this.canvas.requestPointerLock()
@@ -171,6 +201,7 @@ export class Controls {
   }
   resume() {
     this.playing = true
+    this.syncDevice()
     $('pad').hidden = !this.touch
     this.lock()
   }
@@ -191,8 +222,8 @@ export class Controls {
     let yaw = this.dx * 0.0022 + (k('ArrowRight') - k('ArrowLeft')) * 2 * dt
     let pitch = this.dy * 0.0022 + (k('PageDown') - k('PageUp')) * 1.31 * dt
     this.dx = this.dy = 0
-    const pad = navigator.getGamepads?.()[0]
-    if (pad && pad.connected && pad.mapping === 'standard') {
+    const pad = readPad()
+    if (pad) {
       const dead = (a: number) => (Math.abs(a) > 0.16 ? (Math.sign(a) * (Math.abs(a) - 0.16)) / 0.84 : 0)
       x += dead(pad.axes[0])
       z += dead(pad.axes[1])
@@ -200,20 +231,15 @@ export class Controls {
       pitch += dead(pad.axes[3]) * dt * 2.04
       this.gpRun = pad.buttons[10].pressed || pad.buttons[7].pressed
       this.gpDuck = pad.buttons[1].pressed
-      const actions: Record<number, Action> = {
-        0: 'use',
-        2: 'torch',
-        3: 'signal',
-        4: 'chalk',
-        8: 'log',
-        9: 'pause',
-      }
-      for (const id of Object.keys(actions).map(Number)) {
-        const down = Number(pad.buttons[id].pressed)
-        if (down && !this.gameButtons[id]) this.action(actions[id])
-        this.gameButtons[id] = down
-      }
-    } else this.gpDuck = this.gpRun = false
+      const pushed = buttonEdges(pad)
+      if (!this.gamepad && (pushed || pad.axes.some((v) => Math.abs(v) > 0.28)))
+        document.body.classList.add('using-pad')
+      for (const [id, action] of padActions) if (pushed & (1 << id)) this.action(action)
+    } else {
+      this.gpDuck = this.gpRun = false
+      if (this.gamepad) document.body.classList.remove('using-pad')
+    }
+    if (this.playing) this.syncDevice()
     const l = Math.max(1, Math.hypot(x, z))
     return {
       x: x / l,

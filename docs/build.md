@@ -29,6 +29,7 @@ node tests/lift.mjs
 node tests/return.mjs
 node tests/first-run.mjs
 node tests/mobile.mjs
+node tests/controller.mjs
 node tests/graphics.mjs
 node tests/lighting.mjs
 node tests/doors.mjs
@@ -49,7 +50,7 @@ node tests/explore.mjs
 BONUS=1 node tests/explore.mjs
 ```
 
-The HDR test uses a simulated display capability with actual WebGPU readback. On Linux with a working Vulkan installation, run `VULKAN=1 node tests/hdr.mjs`. This does not measure a physical display. The touch tests emulate a phone viewport and inputs on the host GPU.
+The HDR test uses a simulated display capability with actual WebGPU readback. On Linux with a working Vulkan installation, run `VULKAN=1 node tests/hdr.mjs`. This does not measure a physical display. The touch tests emulate a phone viewport and inputs on the host GPU. The controller test injects standard Gamepad API samples in slot two and exercises menu navigation, play, a held Start button and disconnecting.
 
 - Run `node tests/performance.mjs` to measure the quality tiers. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
 - Run `node tests/passes.mjs` to time individual render passes with WebGL timer queries. The default resolution is 3840 × 2160. The test requires the timer-query extension.
