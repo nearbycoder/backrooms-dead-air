@@ -16,6 +16,9 @@ try {
     const sr = 32000
     for (const place of [
       'yellow',
+      'door-left',
+      'door-shut',
+      'door-right',
       'pool',
       'pipes',
       'hunt',
@@ -30,7 +33,20 @@ try {
       }
       const s = new Sound({ audio: place !== 'mute', volume: 0.68 })
       s.setMode('play')
-      if (place === 'right' || place === 'left') {
+      if (place.startsWith('door-')) {
+        const spill =
+          place === 'door-shut'
+            ? []
+            : [
+                {
+                  space: { zone: 'yellow', reverb: 0.24 },
+                  mix: 0.39,
+                  pan: place === 'door-left' ? -0.97 : 0.97,
+                  source: 0,
+                },
+              ]
+        s.ambient('store', 0.071, 2, 0, 0, 0, { spill })
+      } else if (place === 'right' || place === 'left') {
         s.one('triangle', 877, 523, 0.12, 2.2, place === 'right' ? 0.9 : -0.9)
       } else if (destinations.some((d) => d.id === place)) {
         s.ambient('store', 0.081, 2, 0.2, 0, 0, { outside: place, source: { amount: 0.93, pan: 0.62 } })
@@ -54,7 +70,19 @@ try {
         }
         return Math.sqrt(sum / ch.length)
       })
-      result.push({ place, left: channels[0], right: channels[1], peak: max })
+      // Correlate with the fluorescent fundamental after the gain settles.
+      const buzz = [0, 1].map((i) => {
+        const channel = buf.getChannelData(i)
+        let real = 0,
+          imag = 0
+        for (let n = sr; n < channel.length; n++) {
+          const phase = (2 * Math.PI * 119.8 * n) / sr
+          real += channel[n] * Math.cos(phase)
+          imag += channel[n] * Math.sin(phase)
+        }
+        return Math.hypot(real, imag) / (channel.length - sr)
+      })
+      result.push({ place, left: channels[0], right: channels[1], peak: max, buzz })
     }
     window.AudioContext = native
     return result
@@ -70,6 +98,13 @@ try {
     assert.ok(left + right > 0.001, place + ' quiet')
     if (place === 'left') assert.ok(left > right * 2)
     if (place === 'right') assert.ok(right > left * 2)
+  }
+  const buzz = report.filter((r) => r.place.startsWith('door-')).map((r) => r.buzz)
+  console.log('Fluorescent hum through the door', buzz)
+  for (const channel of [0, 1]) {
+    const source = buzz[channel * 2]
+    assert.ok(source[channel] > source[1 - channel] * 1.6)
+    assert.ok(source[channel] > buzz[1][channel] * 1.45)
   }
   assert.deepEqual(errors, [])
 } finally {

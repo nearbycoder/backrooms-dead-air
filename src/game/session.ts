@@ -368,7 +368,7 @@ export class Session {
         p.fatigue,
         this.fx.pressure,
         this.hunt.pan,
-        acoustics(p, this.world, sec),
+        acoustics(p, this.world, sec, this.tapes, this.crossings.view, this.lift.view, this.lift.gap),
       )
     }
     if (this.time > this.messageEnd && $('message').style.opacity !== '0') $('message').style.opacity = '0'

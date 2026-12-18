@@ -1,10 +1,14 @@
 import type { Physics } from './physics'
 import type { Section } from '../world/atlas'
+import type { Profile, Spot } from '../world/room'
+import { stock } from '../world/stockroom'
 import { passages } from '../world/gates'
 import { clamp, type V } from '../world/math'
 import { mill, lantern, transmitter, firePit, piazza } from '../world/outside/landmarks'
 
 type Listener = { x: number; z: number; eye: number; yaw: number }
+type SoundPath = { door: Spot; dest?: { room: { spec: Profile } }; link?: Spot }
+type Spill = { space: Profile; pan: number; mix: number; source: number }
 const center: V = [0, 0, 0]
 const emitters: Record<string, V> = {
   'last-fill': [-22.41, 1, 0.764],
@@ -15,6 +19,14 @@ const emitters: Record<string, V> = {
   innings: [-1.621, 6.473, -28.657],
   camp: firePit,
   'bell-square': piazza,
+}
+function outdoorRange(id: string) {
+  return id === 'camp' ? 15 : id === 'bell-square' ? 24 : 58
+}
+function exteriorVolume(id: string, door: Spot) {
+  const [x, y, z] = emitters[id] ?? center
+  const distance = Math.hypot(x - door.x, y - door.y - 1.48, z - door.z)
+  return Math.max(0, 1 - distance / outdoorRange(id)) ** 2
 }
 export function locate(p: Listener, world: Physics, x: number, y: number, z: number, range: number) {
   const dx = x - p.x,
@@ -30,14 +42,52 @@ export function locate(p: Listener, world: Physics, x: number, y: number, z: num
 }
 // Look at the closest open lane on each shared edge. A wall between the
 // listener and a doorway damps the higher frequencies of the next room.
-export function acoustics(p: Listener, world: Physics, here: Section) {
+export function acoustics(
+  p: Listener,
+  world: Physics,
+  here: Section,
+  tapes?: ReadonlySet<string>,
+  portal?: SoundPath,
+  elevator?: SoundPath,
+  gap = 0,
+) {
+  const spill: Spill[] = []
+  // The doorway is a directional sound source. Combine the two sound fields
+  // at the sill itself and use the real occlusion of the approach elsewhere.
+  const opening = (x: number, y: number, z: number, space: Profile, area: number, other?: Spot) => {
+    if (area <= 0) return
+    const { amount, pan } = locate(p, world, x, y + 1.48, z, 11)
+    if (!amount) return
+    const source = space.exterior && other ? exteriorVolume(space.exterior, other) : 0
+    const mix = Math.min(0.5, 0.54 * amount) * area
+    // As the opening fills the field around the listener it loses direction.
+    spill.push({ space, pan: pan * Math.min(1, Math.hypot(x - p.x, z - p.z) / 1.45), mix, source })
+  }
+  const { entrance } = world
+  if (entrance && world.inStore) {
+    const angle = Math.min(Math.PI / 2, Math.abs(entrance.hall.panel?.a ?? 0))
+    const other = here === entrance.shop ? entrance.hall : entrance.shop
+    opening(0, 0, stock.z, other.room.spec, Math.sqrt(1 - Math.cos(angle)))
+  }
+  if (portal?.dest && !world.car) {
+    const { x, y, z } = portal.door
+    opening(x, y, z, portal.dest.room.spec, 1, portal.link)
+  }
+  if (elevator?.dest && gap > 0) {
+    const { x, y, z } = elevator.door
+    opening(x, y, z, elevator.dest.room.spec, gap, elevator.link)
+  }
   const outside = here.room.spec.exterior
   if (outside) {
     const [x, y, z] = emitters[outside] ?? center
-    const range = outside === 'camp' ? 15 : outside === 'bell-square' ? 24 : 58
-    return { outside, source: locate(p, world, x, Math.max(0.619, y), z, range) }
+    const range = outdoorRange(outside)
+    return { outside, spill, source: locate(p, world, x, Math.max(0.619, y), z, range) }
   }
-  const radio = here.tapes[0] ?? here.radios[0]
+  const radio = here.tapes.length
+    ? tapes?.has(here.room.spec.zone)
+      ? undefined
+      : here.tapes[0]
+    : here.radios[0]
   const source = radio ? locate(p, world, radio.x, radio.y + 0.261, radio.z, 13) : { amount: 0, pan: 0 }
   const neighbor = { water: 0, machines: 0, hum: 0, pan: 0 }
   const ax = here.x,
@@ -79,6 +129,6 @@ export function acoustics(p: Listener, world: Physics, here: Section) {
       }
     }
   }
-  return { source, neighbor }
+  return { source, neighbor, spill }
 }
 export type EnvironmentSound = ReturnType<typeof acoustics>

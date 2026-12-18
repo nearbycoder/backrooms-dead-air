@@ -57,3 +57,11 @@ export const records: Record<string, Recording> = {
     tip: 'When all eight tapes are yours, find a blue payphone and answer it.',
   },
 }
+
+// The same script is used for the on-screen replies and the offline voice.
+export const calls: Record<string, string> = {
+  first: 'Eight tapes. Eight different places. Then call me back.',
+  lift: 'Take the service elevator to the first hall. I’ve unlocked the back door.',
+  door: 'You’re close enough to walk back. Try the staff door. I’ve unlocked it.',
+  ...Object.fromEntries(Object.entries(records).map(([key, record]) => [key, record.tip])),
+}

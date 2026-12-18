@@ -1,5 +1,6 @@
 import { PassageGuide } from './receiver'
 import type { LastReturn } from './ending'
+import { calls } from './tapes'
 import { places } from '../world/outside/destinations'
 import { sites } from '../world/sites'
 import * as T from 'three'
@@ -340,8 +341,7 @@ export class Exploration {
         g.incidents.interrupt()
         g.hunt.evade()
         this.tune(false)
-        g.sound.ring()
-        g.caption('“Take the service elevator. The back door’s unlocked.”', 5.2)
+        this.answer(this.target?.kind === 'return' ? 'door' : 'lift')
         g.message(
           this.target?.kind === 'return'
             ? 'Open the door back to the video store.'
@@ -351,10 +351,7 @@ export class Exploration {
         g.nextSave = 0
       } else {
         const latest = [...g.tapes].at(-1)
-        g.caption(
-          latest ? records[latest].tip : '“Eight tapes. Eight different places. Then call me back.”',
-          6,
-        )
+        this.answer(latest ?? 'first')
         g.message(8 - g.tapes.size + ' recordings still missing.', 3)
         g.sound.one('triangle', 398, 393, 0.04, 0.62)
       }
@@ -367,10 +364,13 @@ export class Exploration {
       g.lift.call(spot, dest)
     }
   }
-  narrate(id: string, text: string) {
+  private answer(line: string) {
+    this.narrate('call-' + line, '“' + calls[line] + '”', 6)
+  }
+  narrate(id: string, text: string, fallback = 9.4) {
     const g = this.g
-    g.caption(text, 9.4)
-    void g.sound.readTape(id, (seconds) => {
+    g.caption(text, fallback)
+    void g.sound.readRecording(id, (seconds) => {
       if ($('subtitle').textContent === text) g.caption(text, seconds)
     })
   }

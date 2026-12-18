@@ -9,6 +9,42 @@ type Voice = {
   pan: StereoPannerNode
   source: OscillatorNode | AudioBufferSourceNode
 }
+type Mix = (name: string, gain: number, pan?: number) => void
+function indoorBed(
+  v: Mix,
+  zone: Zone,
+  time: number,
+  pressure: number,
+  source?: { amount: number; pan: number },
+  neighbor?: EnvironmentSound['neighbor'],
+) {
+  const wet = zone === 'pool',
+    service = zone === 'pipes' || zone === 'garage',
+    room = zone === 'yellow',
+    quiet = zone === 'night' || zone === 'hotel'
+  v('base', room ? 0.047 : 0.024)
+  v(
+    'hum',
+    (room ? 0.019 : quiet ? 0.002 : 0.006) * (1 + 0.19 * Math.cos(0.51 * time)) +
+      0.014 * (neighbor?.hum ?? 0),
+    neighbor?.hum ? neighbor.pan : 0,
+  )
+  v('whine', room ? 0.007 : 0.002, 0.17)
+  v('ground', (service ? 0.056 : 0.023) + pressure * 0.041)
+  v('air', quiet ? 0.011 : 0.022, Math.sin(time * 0.19) * 0.25)
+  v(
+    'water',
+    (wet ? 0.078 : service ? 0.007 : 0) + 0.061 * (neighbor?.water ?? 0),
+    neighbor?.water ? neighbor.pan : 0.24,
+  )
+  v(
+    'pumps',
+    (service ? 0.074 : 0.015) + 0.059 * (neighbor?.machines ?? 0),
+    neighbor?.machines ? neighbor.pan : -0.2,
+  )
+  v('tubes', room ? 0.014 : 0.005, -0.12)
+  v('electric', (source?.amount ?? 0) * 0.057, source?.pan ?? 0)
+}
 // All ambience and foley are synthesized locally. Continuous voices stay alive
 // across doors so reverb tails and machinery don't cut out at a room seam.
 export class Sound {
@@ -121,7 +157,7 @@ export class Sound {
     const a = this.ctx
     if (!a) return
     const enabled = this.prefs.audio && this.mode !== 'silence'
-    if (!enabled || this.mode !== 'play' || !this.prefs.narration) this.stopTape()
+    if (!enabled || this.mode !== 'play' || !this.prefs.narration) this.stopRecording()
     this.output.gain.setTargetAtTime(
       enabled ? this.prefs.volume * (this.mode === 'play' ? 0.98 : 0.67) : 0,
       a.currentTime,
@@ -247,7 +283,7 @@ export class Sound {
     this.one('triangle', open ? 278 : 349, open ? 357 : 215, 0.023, 0.57, 0.31, 0.18, 1, 0.165)
     if (!open) this.onCaption?.('The door swings shut.')
   }
-  stopTape() {
+  stopRecording() {
     this.pending?.abort()
     this.pending = undefined
     if (this.recording) {
@@ -257,9 +293,9 @@ export class Sound {
       this.dry.gain.setTargetAtTime(1, this.ctx!.currentTime, 0.18)
     }
   }
-  // Load only a recovered clip. A bad connection must never hold up a pickup.
-  async readTape(id: string, onStart: (seconds: number) => void) {
-    this.stopTape()
+  // Fetch on demand. A failed or slow voice line must never block play.
+  async readRecording(id: string, onStart: (seconds: number) => void) {
+    this.stopRecording()
     const a = this.ctx
     if (!a || !this.prefs.audio || !this.prefs.narration || this.mode !== 'play') return
     const ctl = (this.pending = new AbortController())
@@ -283,7 +319,7 @@ export class Sound {
       src.start(a.currentTime + 0.223)
       onStart(buffer.duration + 0.58)
     } catch {
-      // The written log and on-screen transcript are always available.
+      // The on-screen transcript is independent of the download.
     } finally {
       clearTimeout(timeout)
       if (this.pending === ctl) this.pending = undefined
@@ -332,11 +368,28 @@ export class Sound {
     const a = this.ctx
     if (!a) return
     const t = a.currentTime,
-      wet = zone === 'pool',
-      service = zone === 'pipes' || zone === 'garage',
-      room = zone === 'yellow',
-      quiet = zone === 'night' || zone === 'hotel'
+      wet = zone === 'pool'
+    // Reuse the phase of the running oscillators when blending room tones.
+    // A second opening adds gain and direction, never another audio graph.
+    const fields = context?.spill?.map(({ space, mix, source, pan }) => {
+      const gains: Record<string, number> = {}
+      const sample: Mix = (name, level) => {
+        gains[name] = level
+      }
+      if (space.exterior) outdoorBed(sample, space.exterior, source, pan, time)
+      else indoorBed(sample, space.zone, time, 0)
+      reverb += mix * ((space.reverb ?? 0.2) - reverb)
+      return { mix, pan, gains }
+    })
     const v = (name: string, level: number, pos = 0) => {
+      if (fields?.length && name !== 'danger' && name !== 'pulse' && name !== 'breath') {
+        for (const { mix, pan, gains } of fields) {
+          const near = level * (1 - mix),
+            far = (gains[name] ?? 0) * mix
+          level = near + far
+          pos = (near * pos + far * pan) / Math.max(0.00001, level)
+        }
+      }
       const voice = this.voices[name]
       if (
         name === 'base' ||
@@ -370,28 +423,7 @@ export class Sound {
       }
       return
     }
-    v('base', room ? 0.047 : 0.024)
-    v(
-      'hum',
-      (room ? 0.019 : quiet ? 0.002 : 0.006) * (1 + 0.19 * Math.cos(0.51 * time)) +
-        0.014 * (neighbor?.hum ?? 0),
-      neighbor?.hum ? neighbor.pan : 0,
-    )
-    v('whine', room ? 0.007 : 0.002, 0.17)
-    v('ground', (service ? 0.056 : 0.023) + pressure * 0.041)
-    v('air', quiet ? 0.011 : 0.022, Math.sin(time * 0.19) * 0.25)
-    v(
-      'water',
-      (wet ? 0.078 : service ? 0.007 : 0) + 0.061 * (neighbor?.water ?? 0),
-      neighbor?.water ? neighbor.pan : 0.24,
-    )
-    v(
-      'pumps',
-      (service ? 0.074 : 0.015) + 0.059 * (neighbor?.machines ?? 0),
-      neighbor?.machines ? neighbor.pan : -0.2,
-    )
-    v('tubes', room ? 0.014 : 0.005, -0.12)
-    v('electric', (source?.amount ?? 0) * 0.057, source?.pan ?? 0)
+    indoorBed(v, zone, time, pressure, source, neighbor)
     v('danger', pressure * 0.037, pan)
     v('pulse', pressure * 0.057, -0.24)
     if (this.mode !== 'play') return

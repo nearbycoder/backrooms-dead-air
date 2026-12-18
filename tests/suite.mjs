@@ -25,6 +25,7 @@ const cases = [
   'portals',
   ['portals', { FAIL: '1', LEVEL: '0' }],
   'audio',
+  'payphone',
   'recordings',
   'restart',
   'recovery',

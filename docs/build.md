@@ -47,6 +47,7 @@ node tests/recovery.mjs
 node tests/resume.mjs
 node tests/survey.mjs
 node tests/audio.mjs
+node tests/payphone.mjs
 node tests/recordings.mjs
 node tests/explore.mjs
 BONUS=1 node tests/explore.mjs
@@ -106,7 +107,7 @@ The game synthesizes the room tone, footsteps, movement through water, equipment
 - `npm run trailer` renders 945 frames at 24 fps, builds the stereo mix and encodes desktop and mobile MP4s. Playwright, FFmpeg with libx264 and ffprobe are required.
 - `npm run recordings` reuses the included MP3 narration, generates captions from the transcripts and cut times, then renders all 16 in-game clips. `node tools/cinema/tapes.mjs` rerenders the video portion alone.
 
-The two fictional narrators use blended synthetic voices, rendered offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The browser only receives the finished recordings. To rerecord new dialogue, put `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [model files release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in `.work/speaker/`. This example uses uv and Python 3.12.
+The two fictional narrators and the payphone caller use blended synthetic voices, rendered offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The browser only receives the finished recordings. To rerecord new dialogue, put `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [model files release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in `.work/speaker/`. This example uses uv and Python 3.12.
 
 ```sh
 npx tsx tools/cinema/readings.ts
@@ -114,5 +115,7 @@ uv venv --python 3.12 .work/speaker/venv
 uv pip install --python .work/speaker/venv/bin/python kokoro-onnx==0.6.1 scipy soundfile
 .work/speaker/venv/bin/python tools/cinema/readings.py
 ```
+
+The 11 short calls use a telephone filter and share their text with the live [captions](../src/game/tapes.ts). To regenerate a single line, pass its file stem to the Python script, for example `call-door`. Calls only download on answer with voices enabled.
 
 Adjust the sentence timings in [cuts.json](../tools/cinema/cuts.json) for changed dialogue and run `npm run recordings` again. Only the release media belongs in the static site.

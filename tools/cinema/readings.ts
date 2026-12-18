@@ -1,4 +1,4 @@
-import { records } from '../../src/game/records'
+import { calls, records } from '../../src/game/tapes'
 import { sites } from '../../src/world/sites'
 import { mkdirSync, writeFileSync } from 'node:fs'
 
@@ -9,3 +9,5 @@ const recordings = [
   ...sites.map((d) => ({ file: 'reel-' + d.zone, text: d.recording, label: d.title })),
 ]
 writeFileSync(out + '/lines.json', JSON.stringify(recordings, null, 2) + '\n')
+const replies = Object.entries(calls).map(([id, text]) => ({ file: 'call-' + id, text }))
+writeFileSync(out + '/calls.json', JSON.stringify(replies, null, 2) + '\n')

@@ -250,7 +250,7 @@ export class Menus {
         toggle('touch', 'Force touch controls') +
         toggle('audio', 'Game audio') +
         slider('volume', 'Volume', 0, 1, 0.01) +
-        toggle('narration', 'Play tape audio on pickup') +
+        toggle('narration', 'Tape and payphone voices') +
         toggle('subtitle', 'Sound captions') +
         '<div class="tools">' +
         button('fullscreen', 'Fullscreen', 'watch', 'full') +
@@ -279,7 +279,7 @@ export class Menus {
         (g.exploration.ending
           ? 'Take the tapes to the return slot at the counter.'
           : g.exploration.called
-            ? 'Take a service elevator to the first hall. The staff door is unlocked.'
+            ? 'The staff door in the first hall is unlocked. Any service elevator will take you there.'
             : g.tapes.size === 8
               ? 'All eight tapes are here. Follow the ringing phone.'
               : 'Follow the static. Track the nearest missing tape with ' +

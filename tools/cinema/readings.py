@@ -1,5 +1,5 @@
-"""Render the two narrators offline, then pass their voices through an
-imperfect tape transport. See the audio notes for model download links.
+"""Render the narrators and caller offline, then pass their voices through
+an imperfect tape transport or a narrow telephone channel. See the audio notes for model download links.
 No TTS model or remote synthesis service is used in the game.
 """
 
@@ -27,6 +27,9 @@ session = ort.InferenceSession(
 speaker = Kokoro.from_session(session, str(root / "voices-v1.0.bin"))
 female = {"af_nicole": 0.62, "af_bella": 0.24, "af_heart": 0.14}
 male = {"am_michael": 0.62, "am_fenrir": 0.23, "am_echo": 0.15}
+
+
+caller = {"am_eric": 0.52, "am_adam": 0.23, "am_echo": 0.25}
 
 
 def voice(cast):
@@ -61,21 +64,45 @@ def print_through(recording, rate, seed, is_master):
     return track.astype("<f4")
 
 
-for rec in json.loads((root / "lines.json").read_text()):
+def handset(pcm, rate, seed):
+    # A carbon microphone, narrow switching channel and two relay contacts.
+    # The faint delayed return is a copy from the far end of this same line.
+    rng = np.random.default_rng(seed)
+    dry = np.pad(pcm, (int(rate * 0.21), int(rate * 0.54)))
+    n = dry.size
+    t = np.arange(n) / rate
+    band = signal.butter(5, [316, 3150], fs=rate, btype="band", output="sos")
+    speech = signal.sosfilt(band, dry)
+    speech = np.tanh(speech * 0.45 / np.sqrt(np.mean(speech**2))) * 0.6
+    speech += 0.09 * np.roll(speech, int(rate * 0.072))
+    on = np.minimum(np.clip((t - 0.038) * 330, 0, 1), np.clip((t[-1] - t - 0.185) * 80, 0, 1))
+    noise = rng.normal(0, 1, n)
+    line = 0.011 * noise + 0.006 * np.sin(t * 2 * np.pi * 419)
+    for at in [0.029, 0.099, t[-1] - 0.19, t[-1] - 0.126]:
+        tail = t - at
+        line += (tail > 0) * np.exp(-138 * np.maximum(0, tail)) * (
+            0.29 * noise + 0.31 * np.sin(2 * np.pi * 1651 * tail)
+        )
+    return signal.sosfilt(band, speech + line * (0.1 + on)).astype("<f4")
+
+
+script = json.loads((root / "lines.json").read_text()) + json.loads((root / "calls.json").read_text())
+for rec in script:
     name = rec["file"]
     if sys.argv[1:] and name not in sys.argv[1:]:
         continue
     master = name.startswith("reel")
+    phone = name.startswith("call-")
     text = rec["text"].replace("418", "four eighteen").replace("HOME", "home").replace("’", "'")
     pcm, rate = speaker.create(
         text,
-        voice=voice(male if master else female),
-        speed=0.945 if master else 0.919,
+        voice=voice(caller if phone else male if master else female),
+        speed=0.984 if phone else 0.945 if master else 0.919,
         sentence_pause=0.41,
         clause_pause=0.16,
     )
     seed = int(hashlib.sha256(name.encode()).hexdigest()[:8], 16)
-    result = print_through(pcm, rate, seed, master)
+    result = handset(pcm, rate, seed) if phone else print_through(pcm, rate, seed, master)
     subprocess.run(
         [
             "ffmpeg",
