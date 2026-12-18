@@ -1,5 +1,5 @@
 export const defaults={
-  quality:-1, audio:true,volume:.68,sensitivity:1,fov:69,bob:.73,film:.67,brightness:1,
+  quality:-1, audio:true,narration:true,volume:.68,sensitivity:1,fov:69,bob:.73,film:.67,brightness:1,
   bounce:true,subtitle:true,flashes:true,showStats:false,hdr:false,touch:false,invert:false,
 }
 export type Preferences=typeof defaults

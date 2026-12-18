@@ -1,0 +1,51 @@
+{
+  "tape-yellow": [
+    2.3,
+    5.96
+  ],
+  "tape-garage": [
+    4.83
+  ],
+  "tape-pipes": [
+    3.31
+  ],
+  "tape-office": [
+    2.78
+  ],
+  "tape-hotel": [
+    4.25
+  ],
+  "tape-pool": [
+    3.87
+  ],
+  "tape-arcade": [
+    3.99
+  ],
+  "tape-night": [
+    4.09
+  ],
+  "reel-yellow": [
+    2.91
+  ],
+  "reel-garage": [
+    2.71
+  ],
+  "reel-pipes": [
+    2.27
+  ],
+  "reel-office": [
+    3.48
+  ],
+  "reel-hotel": [
+    3.41
+  ],
+  "reel-pool": [
+    2.53
+  ],
+  "reel-arcade": [
+    2.28
+  ],
+  "reel-night": [
+    2.67
+  ]
+}

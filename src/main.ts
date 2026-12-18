@@ -172,6 +172,7 @@ $('settings').onclick=()=>{previous=undefined;menus.open('settings')}
 $('trailer').onclick=()=>{previous=undefined;sound.setMode('silence');menus.open('trailer')}
 $('cancelLoad').onclick=home
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)menus.content.querySelector('video')?.pause()
   if(!game?.live&&!menus.modal.open){
     if(document.hidden)sound.setMode('silence')
     else atmosphere()

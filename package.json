@@ -13,7 +13,9 @@
     "catalog": "tsx tools/index-world.ts",
     "trailer": "node tools/cinema/render.mjs && node tools/cinema/sound.mjs && node tools/cinema/encode.mjs",
     "stills": "node tools/stills.mjs",
-    "curate": "tsx tools/curate.ts"
+    "curate": "tsx tools/curate.ts",
+    "recordings": "tsx tools/cinema/readings.ts && node tools/cinema/captions.mjs && node tools/cinema/tapes.mjs",
+    "share": "node tools/share.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

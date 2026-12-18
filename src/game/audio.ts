@@ -20,6 +20,8 @@ export class Sound {
   nextPulse=0
   nextCreak=14
   onCaption?:(text:string)=>void
+  private pending?:AbortController
+  recording?:AudioBufferSourceNode
   constructor(public prefs:Preferences){}
   start(){
     if(!this.ctx){
@@ -76,6 +78,7 @@ export class Sound {
   sync(){
     const a=this.ctx;if(!a)return
     const enabled=this.prefs.audio&&this.mode!=='silence'
+    if(!enabled||this.mode!=='play'||!this.prefs.narration)this.stopTape()
     this.output.gain.setTargetAtTime(enabled?this.prefs.volume*(this.mode==='play'?.98:.67):0,a.currentTime,.046)
   }
   setMode(mode:Sound['mode']){
@@ -132,6 +135,45 @@ export class Sound {
     this.one('noise',4560,789,.24,.632,0,.48)
     this.one('sine',112,26,.34,.86,0,.711)
     this.onCaption?.('The floor gives way.')
+  }
+  stopTape(){
+    this.pending?.abort()
+    this.pending=undefined
+    if(this.recording){
+      this.recording.stop();this.recording.disconnect();this.recording=undefined
+      this.dry.gain.setTargetAtTime(1,this.ctx!.currentTime,.18)
+    }
+  }
+  // Load only a recovered clip. A bad connection must never hold up a pickup.
+  async readTape(id:string,onStart:(seconds:number)=>void){
+    this.stopTape()
+    const a=this.ctx
+    if(!a||!this.prefs.audio||!this.prefs.narration||this.mode!=='play')return
+    const ctl=this.pending=new AbortController()
+    const timeout=setTimeout(()=>ctl.abort(),5000)
+    try{
+      const response=await fetch('./media/recordings/'+id+'.mp3',{signal:ctl.signal})
+      if(!response.ok)return
+      const buffer=await a.decodeAudioData(await response.arrayBuffer())
+      if(ctl.signal.aborted||this.pending!==ctl)return
+      const src=this.recording=a.createBufferSource()
+      src.buffer=buffer;src.connect(this.output)
+      this.dry.gain.setTargetAtTime(.63,a.currentTime,.21)
+      src.onended=()=>{
+        src.disconnect()
+        if(this.recording===src){
+          this.recording=undefined
+          this.dry.gain.setTargetAtTime(1,a.currentTime,.34)
+        }
+      }
+      src.start(a.currentTime+.223)
+      onStart(buffer.duration+.58)
+    }catch{
+      // The written log and on-screen transcript are always available.
+    }finally{
+      clearTimeout(timeout)
+      if(this.pending===ctl)this.pending=undefined
+    }
   }
   pickup(){
     for(let j=0;j<3;j++)this.one('noise',3061-j*812,379,.18-j*.038,.214,0,j*.147)

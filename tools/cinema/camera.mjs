@@ -207,4 +207,4 @@ function capture(frame){
   }
   return canvas.toDataURL('image/jpeg',.985).split(',')[1]
 }
-export {init,setup,capture}
+export {init,setup,capture,shoot}

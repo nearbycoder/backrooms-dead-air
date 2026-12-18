@@ -167,7 +167,7 @@ export class Exploration {
       g.sound.pickup()
       g.pips=.49
       g.message('Master reel '+g.reels.size+' of 8  ·  '+loc.title+'\n'+(g.reels.size<8?'More signals are hidden in your tape log.':'The other side of the tape is complete.'),5.3)
-      g.caption(loc.recording,8.7)
+      this.narrate('reel-'+spot.zone,loc.recording)
       if(g.reels.size===8)this.bonus=false
       this.scan();return
     }
@@ -179,7 +179,7 @@ export class Exploration {
       $('tally').textContent=g.tapes.size+' / 8'
       const hint=g.tapes.size===1?(g.controls.touch?'Tap the signal button to track another.':'Press R to track another signal.'):''
       g.message(g.tapes.size===8?'Eight tapes. Find a ringing payphone.':'Tape '+g.tapes.size+' of 8  ·  '+entry.title+(hint?'\n'+hint:''),5.2)
-      g.caption(entry.fragment,7.6)
+      this.narrate('tape-'+spot.zone,entry.fragment)
       this.scan()
       return
     }
@@ -206,6 +206,13 @@ export class Exploration {
       g.caption('The doors close from the wrong side.')
       g.message('Going down.',2.1)
     }
+  }
+  narrate(id:string,text:string){
+    const g=this.g
+    g.caption(text,9.4)
+    void g.sound.readTape(id,seconds=>{
+      if($('subtitle').textContent===text)g.caption(text,seconds)
+    })
   }
   transit(dt:number){
     const g=this.g,f=this.shifting!

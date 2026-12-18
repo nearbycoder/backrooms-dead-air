@@ -19,6 +19,9 @@ export function heading(kicker:string,title:string){
 function row(name:string,right:string){
   return '<div class="row"><span>'+name+'</span><span>'+right+'</span></div>'
 }
+function replay(id:string){
+  return '<button type="button" data-replay="'+id+'" class="replay mono">'+icon('play')+'Watch recording</button>'
+}
 export class Menus {
   modal=$<HTMLDialogElement>('modal')
   content=$('content')
@@ -28,22 +31,53 @@ export class Menus {
     this.modal.oncancel=e=>{e.preventDefault();go('back')}
     this.modal.addEventListener('click',e=>{
       if(e.target===this.modal)go('back')
+      const trigger=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-replay]')
+      if(trigger)this.replay(trigger)
       const button=(e.target as HTMLElement).closest<HTMLElement>('[data-to]')
       if(button)go(button.dataset.to as Go)
     })
   }
-  hide(){
+  private replay(button:HTMLButtonElement){
+    this.stopVideo()
+    const video=document.createElement('video')
+    video.controls=true;video.playsInline=true
+    video.className='tape'
+    video.setAttribute('aria-label',button.closest('details')!.querySelector('summary')!.textContent!)
+    const url='./media/recordings/'+button.dataset.replay
+    const track=document.createElement('track')
+    track.kind='captions';track.label='English';track.srclang='en';track.src=url+'.vtt'
+    video.append(track)
+    video.volume=this.prefs.volume
+    video.muted=!this.prefs.audio
+    button.hidden=true
+    button.after(video)
+    video.src=url+'.mp4'
+    if(this.prefs.subtitle||!this.prefs.audio)track.track.mode='showing'
+    video.focus({preventScroll:true})
+    video.scrollIntoView({block:'nearest'})
+    void video.play().catch(()=>{/* Native controls are available if autoplay is disabled. */})
+  }
+  private stopVideo(){
     const video=this.content.querySelector('video')
     if(video){
       video.pause()
       video.removeAttribute('src')
       video.load()
+      if(video.classList.contains('tape')){
+        const trigger=video.previousElementSibling as HTMLButtonElement
+        trigger.hidden=false
+        video.remove()
+      }
     }
+  }
+  hide(){
+    this.stopVideo()
     this.modal.close()
     this.page=undefined
     this.content.innerHTML=''
   }
   open(page:Screen){
+    this.stopVideo()
     this.page=page;this.modal.classList.toggle('cinema',page==='trailer')
     const g=this.game(),f=this.prefs
     let html=''
@@ -87,7 +121,7 @@ export class Menus {
       slider('fov','Field of view',54,95,1)+slider('sensitivity','Look sensitivity',.25,2.6,.05)+
       slider('bob','Camera motion',0,1,.01)+slider('film','Film grain',0,1,.01)+toggle('flashes','Light flashes')+
       toggle('invert','Invert vertical look')+toggle('touch','Force touch controls')+toggle('audio','Game audio')+slider('volume','Volume',0,1,.01)+
-      toggle('subtitle','Sound captions')+
+      toggle('narration','Play tape audio on pickup')+toggle('subtitle','Sound captions')+
       '<div class="tools">'+button('fullscreen','Fullscreen','watch','full')+button('back','Done','play')+'</div>'
     }else if(page==='pause'&&g){
       html=heading('Recording paused',g.current.room.spec.name)+
@@ -96,7 +130,7 @@ export class Menus {
     }else if(page==='log'&&g){
       html=heading('Field recordings','Tape log')+row('Found',g.tapes.size+' / 8')+
         '<p>'+(g.tapes.size===8?'All eight tapes are here. Follow the ringing phone.':'Follow the static. Track the nearest missing tape with '+(g.controls.touch?'the signal button.':'R.'))+'</p>'+
-        Object.entries(records).map(([zone,entry],i)=>g.tapes.has(zone)?'<details class="entry"><summary>0'+(i+1)+'　'+entry.title+'<small>'+entry.district+'</small></summary><p>'+entry.fragment+'</p><p class="fine">'+entry.tip+'</p></details>':row('0'+(i+1)+'　'+entry.district,'Missing')).join('')+
+        Object.entries(records).map(([zone,entry],i)=>g.tapes.has(zone)?'<details class="entry"><summary>0'+(i+1)+'　'+entry.title+'<small>'+entry.district+'</small></summary><p>'+entry.fragment+'</p>'+replay('tape-'+zone)+'<p class="fine">'+entry.tip+'</p></details>':row('0'+(i+1)+'　'+entry.district,'Missing')).join('')+
         (g.crossings.seen.size?'<h3>Beyond the doors</h3>'+row('Photographs',g.crossings.photos.size+' / 8')+
         '<p>Walk through an open doorway to cross. The signal tracks the photograph first, then the way back.</p>'+
         (g.crossings.photos.size<8&&!g.world.outside?'<div class="tools">'+button('seek',g.exploration.beyond?'Track main signal':'Track a new doorway','play','signal')+'</div>':'')+
@@ -104,7 +138,7 @@ export class Menus {
         '<h3>Master reels</h3>'+row('Recovered',g.reels.size+' / 8')+
         '<p>Listen for a second signal at the center of eight impossible places. You can go home without these recordings.</p>'+
         (!g.world.outside&&g.reels.size<8?'<div class="tools">'+button('tune',g.exploration.bonus?'Track main signal':'Track master reels','play','signal')+'</div>':'')+
-        sites.map((loc,i)=>g.reels.has(loc.zone)?'<details class="entry"><summary>0'+(i+1)+'　'+loc.title+'<small>'+records[loc.zone].district+'</small></summary><p>'+loc.recording+'</p></details>':row('0'+(i+1)+'　'+loc.title,'Missing')).join('')+
+        sites.map((loc,i)=>g.reels.has(loc.zone)?'<details class="entry"><summary>0'+(i+1)+'　'+loc.title+'<small>'+records[loc.zone].district+'</small></summary><p>'+loc.recording+'</p>'+replay('reel-'+loc.zone)+'</details>':row('0'+(i+1)+'　'+loc.title,'Missing')).join('')+
         '<div class="tools">'+button('back','Back')+button('resume','Resume','play')+'</div>'
     }else if((page==='lost'||page==='won')&&g){
       const win=page==='won'
@@ -125,6 +159,11 @@ export class Menus {
       video.volume=f.volume
       video.src='./media/'+(compact?'trailer-small':'trailer')+'.mp4'
       if(!f.audio)video.textTracks[0].mode='showing'
+    }
+    if(page==='log'){
+      for(const row of this.content.querySelectorAll<HTMLDetailsElement>('details')){
+        row.ontoggle=()=>{if(!row.open&&row.querySelector('video'))this.stopVideo()}
+      }
     }
     if(page==='settings')this.bindSettings()
     if(!this.modal.open)this.modal.showModal()
