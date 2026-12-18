@@ -9,6 +9,12 @@ const b=await browser()
 try{
   const page=await b.newPage({viewport:{width:1280,height:720}})
   const errors=monitor(page)
+  let refused=false
+  if(process.env.FAIL)await page.route('**/light/last-fill.webp',async route=>{
+    if(refused)return route.continue()
+    refused=true
+    await route.fulfill({status:503,body:'Signal unavailable'})
+  })
   if(process.env.SLOW)await page.route('**/light/last-fill.webp',async route=>{
     await new Promise(r=>setTimeout(r,1650))
     await route.continue()
@@ -51,6 +57,19 @@ try{
     },id)
     console.log('approach',start)
     assert.equal(start[1],id)
+    if(id==='last-fill'&&process.env.FAIL){
+      await page.waitForFunction(()=>game.crossings.failedAt>0)
+      assert.ok(refused)
+      const known=errors.findIndex(e=>/status of 503/.test(e))
+      if(known>=0)errors.splice(known,1)
+      await page.keyboard.down('Shift');await page.keyboard.down('w')
+      await page.waitForFunction(()=>document.getElementById('message').textContent.startsWith('Signal lost.'))
+      await page.keyboard.up('w');await page.keyboard.up('Shift')
+      const safe=await page.evaluate(()=>[game.current.key,!game.crossings.trip,game.world.free(game.player.x,game.player.z,game.player.y)])
+      console.log('after refusal',safe)
+      assert.deepEqual(safe,['1,0',true,true])
+      await page.waitForFunction(()=>!!game.crossings.view?.dest,null,{timeout:11000})
+    }
     if(!process.env.SLOW){
       await page.waitForFunction(()=>!!game.crossings.view?.dest,null,{timeout:16000})
       await page.waitForTimeout(428)
@@ -104,12 +123,27 @@ try{
     })
     await page.waitForFunction(()=>!!game.crossings.view?.dest)
     await page.waitForTimeout(342)
+    const staged=await page.evaluate(()=>{
+      window.entering=new Map(game.crossings.view.layers)
+      return [...window.entering.keys()].map(p=>p.place.key)
+    })
+    assert.ok(staged.length>0&&staged.length<=4)
+    console.log('staged',staged)
     await photo(id+'-return')
     await page.keyboard.down('w')
     await page.waitForFunction(()=>!game.world.outside&&!game.crossings.trip,null,{timeout:8500})
     await page.keyboard.up('w')
     const returned=await page.evaluate(()=>[game.current.key,game.world.outside===undefined,game.player.x,game.player.z])
+    const retained=await page.evaluate(()=>{
+      for(const [p,d] of window.entering){
+        const key=p.place.key
+        if(game.engine.plates.get(key)!==p||game.exploration.decorations.get(key)!==d||game.engine.detached.has(p))return false
+      }
+      window.entering.clear()
+      return true
+    })
     console.log('returned',returned)
+    assert.ok(retained,'destination or props reloaded during crossing')
     assert.equal(returned[0],'1,0')
     assert.equal(returned[1],true)
     assert.ok(Math.hypot(returned[2]-start[3],returned[3]-start[4])<=3)

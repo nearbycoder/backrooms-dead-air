@@ -4,6 +4,7 @@ import {type Passage,crossPlane,places,relative} from '../world/outside/destinat
 import {type Section,cell,makeSection} from '../world/atlas'
 import {clamp,smooth,turn,hash} from '../world/math'
 import {$} from '../ui/config'
+import {passages} from '../world/gates'
 import type {Plate} from '../engine/plate'
 
 async function getAway(id:string,seed:number){
@@ -49,7 +50,9 @@ export class Crossings {
       const plate=await g.engine.prepare(target,()=>!view.disposed)
       if(!plate)return
       if(view.disposed){g.engine.release(plate);return}
-      view.link=target.door;view.dest=plate
+      view.link=target.door
+      view.join(plate,back?g.tapes:this.photos,g.reels)
+      if(back)void this.stagePassages(view,plate,target,back)
     }catch(err){
       if(!view.disposed){
         this.failedAt=g.time
@@ -57,6 +60,27 @@ export class Crossings {
       }
     }finally{
       if(!view.disposed)this.preparing=false
+    }
+  }
+  private async stagePassages(view:Doorway,root:Plate,center:Section,door:Passage){
+    const {g}=this
+    const dx=Math.round(Math.sin(door.a)),dz=Math.round(Math.cos(door.a))
+    const current=()=>!view.disposed&&view.dest===root
+    const budget=g.engine.level<2?1:3
+    // Pull in the room straight through the door first. A slow or missing
+    // neighbor must never prevent the player from returning to the maze.
+    for(const [u,v] of [[dx,dz],[-dz,dx],[dz,-dx]]){
+      if(!current()||view.layers.size>budget)return
+      const x=center.x+u,z=center.z+v
+      if(!passages(g.seed,center.x,center.z,x,z))continue
+      try{
+        const part=await g.engine.prepare(g.stream.atlas.at(x,z),current)
+        if(!part)return
+        if(!current()){g.engine.release(part);return}
+        view.join(part,g.tapes,g.reels)
+      }catch{
+        // The regular stream will retry after landing.
+      }
     }
   }
   check(fromX:number,fromZ:number){
@@ -99,9 +123,9 @@ export class Crossings {
         }
         return
       }
-      const plate=view.detach()!
+      const plate=view.dest
       view.pane.visible=false
-      this.land(plate,f.from,view.link)
+      this.land(plate,f.from,view.link,view)
       f.arrival=true;f.t=0
       return
     }
@@ -109,7 +133,7 @@ export class Crossings {
     g.fx.fade=.937*(1-smooth(f.t/.233))
     if(f.t>=.233){this.trip=undefined;this.close();g.nextSave=0}
   }
-  private land(plate:Plate,from:Passage,to:Passage){
+  private land(plate:Plate,from:Passage,to:Passage,view:Doorway){
     const g=this.g,p=g.player
     const arrival=!this.returnDoor
     const [lateral]=relative(from,p.x,p.z)
@@ -119,7 +143,7 @@ export class Crossings {
     this.returnDoor=arrival?from:undefined
     if(arrival)this.seen.add(from.id)
     g.hunt.evade()
-    g.stream.arrive(plate,arrival)
+    g.stream.arrive(plate,arrival,view.detach())
     Object.assign(p,{x:to.x+dx,z:to.z+dz,y:0,rise:0,yaw:p.yaw+angle,vx,vz})
     if(!arrival)g.stream.update(p.x,p.z)
     this.cooldown=g.time+.46

@@ -34,9 +34,9 @@ export class Exploration {
     this.pairs.clear();this.marks.clear();this.tracking=this.bonus=this.beyond=false;this.shifting=undefined
     this.target=this.active=undefined;this.lastScan=this.lastPing=-10;this.lastRing=this.lastHint=0
   }
-  enter(s:Section){
+  enter(s:Section,existing?:Decorations){
     const plate=this.g.engine.plates.get(s.key)!
-    const deco=new Decorations(plate,plate.room.postcard?this.g.crossings.photos:this.g.tapes,this.g.reels)
+    const deco=existing??new Decorations(plate,plate.room.postcard?this.g.crossings.photos:this.g.tapes,this.g.reels)
     this.decorations.set(s.key,deco)
     for(const mark of this.marks.get(s.key)||[])this.showMark(s.key,mark)
   }

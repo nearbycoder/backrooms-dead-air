@@ -31,7 +31,7 @@ export class Player{
     this.eye=1.6
     if(shop)this.dist=0
   }
-  move(dt:number,input:ReturnType<Controls['sample']>,physics:Physics,step:()=>void){
+  move(dt:number,input:ReturnType<Controls['sample']>,physics:Physics,step:()=>void,ready?:(x:number,z:number)=>boolean){
     const {x,z,run,duck}=input
     this.yaw-=input.yaw
     this.pitch=clamp(this.pitch-input.pitch,-1.47,1.47)
@@ -43,7 +43,12 @@ export class Player{
     const easing=1-Math.exp(-dt*(this.running?9:16))
     this.vx=mix(this.vx,(x*c+z*s)*speed,easing)
     this.vz=mix(this.vz,(z*c-x*s)*speed,easing)
-    const distance=physics.move(this,this.vx*dt,this.vz*dt,this.crouch?1.08:1.74)
+    const prevX=this.x,prevZ=this.z,prevY=this.y
+    let distance=physics.move(this,this.vx*dt,this.vz*dt,this.crouch?1.08:1.74)
+    if(ready&&!ready(this.x,this.z)){
+      this.x=prevX;this.z=prevZ;this.y=prevY
+      distance=this.vx=this.vz=0
+    }
     this.speed=distance/Math.max(dt,.001)
     this.dist+=distance
     this.fatigue=clamp(this.fatigue+(this.running&&this.speed>3?.106:-.069)*dt)

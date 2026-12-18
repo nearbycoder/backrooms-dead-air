@@ -1,3 +1,4 @@
+import {asset} from './transfer'
 import pages from './mesh-pages.json'
 import {cloth,material,steel,leather,paint,timber,light,tarnish,STYLE,type Finish} from '../world/surfaces'
 import {type V} from '../world/math'
@@ -43,11 +44,10 @@ export async function loadModel(kind:string,variant:number,base=root){
   const url=base+'geometry/'+file
   let pending=loaded.get(url)
   if(!pending){
-    pending=fetch(url).then(async response=>{
-      if(!response.ok)throw new Error('Cannot load '+file)
-      let bytes=await response.arrayBuffer()
+    pending=asset(url).then(async body=>{
+      let bytes=await body.arrayBuffer()
       if(new Uint8Array(bytes)[0]===31){
-        const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+        const stream=body.stream().pipeThrough(new DecompressionStream('gzip'))
         bytes=await new Response(stream).arrayBuffer()
       }
       return decode(new DataView(bytes),size)

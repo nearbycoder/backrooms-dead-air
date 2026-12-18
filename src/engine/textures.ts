@@ -1,10 +1,9 @@
+import {asset} from './transfer'
 import * as T from 'three'
 import {LAYERS} from '../world/surfaces'
 import {root} from './models'
 async function bitmap(file:string,size?:number){
-  const response=await fetch(root+file)
-  if(!response.ok)throw new Error('Missing image '+file)
-  const blob=await response.blob()
+  const blob=await asset(root+file)
   const opts:ImageBitmapOptions={premultiplyAlpha:'none',colorSpaceConversion:'none'}
   if(size)Object.assign(opts,{resizeWidth:size,resizeHeight:size,resizeQuality:'high'})
   return await createImageBitmap(blob,opts)

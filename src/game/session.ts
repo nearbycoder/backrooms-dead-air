@@ -11,7 +11,6 @@ import {Sound} from './audio'
 import {$,type Preferences,stamp,saveSettings} from '../ui/config'
 import {clamp,random,smooth,mix} from '../world/math'
 import {CROSSING} from '../world/store'
-import {where} from '../world/atlas'
 import type {Section} from '../world/atlas'
 export type UIScreen='pause'|'log'|'lost'|'won'|'fullscreen'
 export class Session {
@@ -74,7 +73,7 @@ export class Session {
     this.quit()
     const n=++this.epoch
     this.seed=save?.seed??crypto.getRandomValues(new Uint32Array(1))[0]
-    this.stream=new Stream(this.engine,this.seed,s=>this.sceneEnter(s),key=>this.sceneExit(key))
+    this.stream=new Stream(this.engine,this.seed,(s,deco)=>this.exploration.enter(s,deco),key=>this.exploration.leave(key))
     this.player.reset(true)
     this.hunt.reset()
     this.time=this.elapsed=this.splitting=this.messageEnd=this.captionEnd=this.frames=this.lastStats=this.lastMix=this.lastCounter=0
@@ -111,8 +110,6 @@ export class Session {
     this.message(save?'Recording resumed  ·  '+this.location:'Walk through the STAFF ONLY doorway.',save?3.1:8)
     this.resume()
   }
-  sceneEnter(s:Section){this.exploration.enter(s)}
-  sceneExit(key:string){this.exploration.leave(key)}
   updatePrefs(){
     const e=this.engine
     if((this.prefs.quality<0)!==e.auto||this.prefs.quality>=0&&this.prefs.quality!==e.level)e.quality(this.prefs.quality)
@@ -221,15 +218,21 @@ export class Session {
     const beforeX=p.x,beforeZ=p.z
     const input=this.controls.sample(dt)
     if(this.paused)return
-    p.move(dt,input,this.world,()=>this.sound.foot(this.current.room.spec.zone,p.crouch?-.48:p.running?2.14:1,Math.floor(p.stride)%2?1:-1,this.world.inWater(p),this.current.room.spec.exterior))
+    this.stream.blocked=undefined
+    p.move(dt,input,this.world,()=>this.sound.foot(this.current.room.spec.zone,p.crouch?-.48:p.running?2.14:1,Math.floor(p.stride)%2?1:-1,this.world.inWater(p),this.current.room.spec.exterior),this.stream.ready)
     if(!this.fallen&&p.z<CROSSING.z&&Math.abs(p.x)<CROSSING.w/2){
       this.cross();return
     }
     if(this.fallen){
-      if(!this.world.outside&&!this.engine.plates.has(where(p.x,p.z))){p.x=beforeX;p.z=beforeZ}
       if(this.crossings.check(beforeX,beforeZ))return
       this.stream.update(p.x,p.z)
-      this.elapsed+=dt
+      if(this.stream.blocked){
+        this.stream.waiting+=dt
+        if(this.stream.waiting>.42)this.message(this.stream.waiting>3?'Connection interrupted. Retrying…':'Loading the next room…',.5)
+      }else{
+        this.stream.waiting=0
+        this.elapsed+=dt
+      }
       this.studied.add(this.current.key)
     }
     if(this.fx.exposureLock&&this.time>this.lockUntil)this.fx.exposureLock=false
@@ -257,7 +260,7 @@ export class Session {
     this.pips=Math.max(0,this.pips-dt)
     this.fx.glitch=this.prefs.flashes?this.pips*.336:0
     if(this.fallen){
-      if(!this.world.outside)this.hunt.tick(dt)
+      if(!this.world.outside&&!this.stream.blocked)this.hunt.tick(dt)
       if(this.hunt.hunter?.mode==='caught')forgetRun()
       else if(this.elapsed>=this.nextSave){
         this.saved=saveRun(this)

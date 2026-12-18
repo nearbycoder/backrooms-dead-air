@@ -1,4 +1,5 @@
 import {landmarkAt} from '../world/sites'
+import type {Decorations} from '../engine/objects'
 import type {Plate} from '../engine/plate'
 import {type Engine} from '../engine/renderer'
 import {Atlas,cell,key,type Section} from '../world/atlas'
@@ -14,27 +15,55 @@ export class Stream {
   lastZ=Infinity
   lastLevel=-1
   private generation=0
-  constructor(public engine:Engine,seed:number,public onLoad?:(s:Section)=>void,public onUnload?:(key:string)=>void){
+  private retries=new Map<string,{s:Section,at:number,attempt:number}>()
+  blocked?:string
+  waiting=0
+  // Check the actual collision-resolved destination before crediting a stride.
+  ready=(x:number,z:number)=>{
+    if(this.physics.inStore||this.physics.outside)return true
+    const k=key(cell(x),cell(z))
+    if(this.engine.plates.has(k))return true
+    this.blocked=k
+    if(!this.pending.has(k)&&!this.retries.has(k)){
+      const index=this.queue.findIndex(s=>s.key===k)
+      if(index>0)this.queue.unshift(...this.queue.splice(index,1))
+      else if(index<0)this.lastX=Infinity
+    }
+    return false
+  }
+  private background(s:Section){
+    const epoch=this.generation
+    return this.ensure(s).catch(()=>{
+      if(epoch!==this.generation||!this.wanted.has(s.key))return
+      const attempt=1+(this.retries.get(s.key)?.attempt??0)
+      const at=performance.now()+Math.min(12000,950*2**Math.min(4,attempt-1))
+      this.retries.set(s.key,{s,at,attempt})
+    })
+  }
+  constructor(public engine:Engine,seed:number,public onLoad?:(s:Section,deco?:Decorations)=>void,public onUnload?:(key:string)=>void){
     this.atlas=new Atlas(seed)
     this.physics=new Physics(this.atlas)
   }
   reset(){
     this.generation++
+    this.retries.clear();this.blocked=undefined;this.waiting=0
     this.lastX=this.lastZ=Infinity
     this.queue=[];this.wanted.clear();this.pending.clear()
     for(const k of this.engine.plates.keys())this.onUnload?.(k)
     this.engine.clear()
     this.physics.outside=undefined
   }
-  arrive(plate:Plate,away:boolean){
+  arrive(plate:Plate,away:boolean,staged?:Map<Plate,Decorations>){
     this.reset()
     this.physics.inStore=false
     const section=plate.place as Section
     if(away)this.physics.outside=section
-    this.wanted.add(section.key)
-    this.engine.attach(plate)
+    for(const part of staged?.keys()??[plate]){
+      this.wanted.add(part.place.key)
+      this.engine.attach(part)
+      this.onLoad?.(part.place as Section,staged?.get(part))
+    }
     this.engine.use(section.key)
-    this.onLoad?.(section)
     this.engine.trimCache()
   }
   async shop(){
@@ -54,7 +83,12 @@ export class Stream {
     const group=[this.atlas.at(sx,sz)]
     for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)if(i||j)group.push(this.atlas.at(sx+i,sz+j))
     group.forEach(s=>this.wanted.add(s.key))
-    await Promise.all(group.map(s=>this.ensure(s)))
+    // A distant neighbor with a slow download shouldn't strand a saved run
+    // or prevent a player from stepping through the stockroom door.
+    const root=this.ensure(group[0])
+    const nearby=Promise.all(group.slice(1).map(s=>this.background(s)))
+    await root
+    await Promise.race([nearby,new Promise(resolve=>setTimeout(resolve,440))])
     if(now!==this.generation)return
     this.engine.use(group[0].key)
     this.update(x,z)
@@ -66,6 +100,8 @@ export class Stream {
     if(current)return current
     const now=this.generation
     const promise=this.engine.insert(section,()=>now===this.generation&&this.wanted.has(k)).then(p=>{
+      if(now!==this.generation)return
+      this.retries.delete(k)
       if(p)this.onLoad?.(section)
     }).finally(()=>{if(now===this.generation)this.pending.delete(k)})
     this.pending.set(k,promise)
@@ -95,16 +131,24 @@ export class Stream {
         if(!this.engine.plates.has(key(i,j)))list.push({d,s:this.atlas.at(i,j)})
       }
       this.wanted=wanted
-      this.queue=list.sort((a,b)=>a.d-b.d).map(v=>v.s)
+      for(const k of this.retries.keys())if(!wanted.has(k))this.retries.delete(k)
+      this.queue=list.filter(({s})=>!this.retries.has(s.key)&&!this.pending.has(s.key)).sort((a,b)=>a.d-b.d).map(v=>v.s)
       for(const [k,p] of this.engine.plates)if(!wanted.has(k)&&p!==this.engine.active){
         this.onUnload?.(k);this.engine.remove(k)
       }
       this.engine.trimCache()
       this.atlas.prune(sx,sz)
     }
-    if(this.queue.length&&this.pending.size<2){
-      const s=this.queue.shift()!
-      void this.ensure(s).catch(()=>{this.lastX=Infinity})
+    if(this.pending.size>=2)return
+    if(this.retries.size){
+      const time=performance.now()
+      for(const [k,{s,at}] of this.retries){
+        if(time>=at&&!this.pending.has(k)){
+          void this.background(s)
+          return
+        }
+      }
     }
+    if(this.queue.length)void this.background(this.queue.shift()!)
   }
 }
