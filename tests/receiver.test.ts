@@ -8,7 +8,7 @@ import { ARRIVAL } from '../src/world/threshold'
 import { crossPlane } from '../src/world/outside/destinations'
 import { hash } from '../src/world/math'
 
-test('the optional guide reaches all 8 tapes, the phone, all 8 reels and a portal through the actual collision world', () => {
+test('the optional guide reaches all 8 tapes, all 8 reels, a phone, the home signal and a portal through the actual collision world', () => {
   const times: number[] = []
   let hit = 0,
     dist = 0
@@ -25,14 +25,16 @@ test('the optional guide reaches all 8 tapes, the phone, all 8 reels and a porta
     const path = new PassageGuide(),
       tapes = new Set<string>(),
       reels = new Set<string>()
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < 19; i++) {
       const target =
-        i === 17
+        i === 18
           ? findDoor(seed, p, new Set())
-          : i >= 9
+          : i >= 8 && i < 16
             ? findReel(seed, p, reels)
-            : findSignal(seed, p, tapes)
+            : findSignal(seed, p, tapes, i === 17)
       assert.ok(target)
+      if (i === 16) assert.equal(target.kind, 'phone')
+      if (i === 17) assert.ok(target.kind === 'return' || target.kind === 'lift')
       let stale = 0,
         prev: Section | undefined,
         found = false
