@@ -1,5 +1,7 @@
 import { Creature } from '../../src/engine/creature'
 import { Doorway } from '../../src/engine/doorway'
+import { stock, leaf } from '../../src/world/stockroom'
+import { Decorations } from '../../src/engine/objects'
 import { Atlas, makeSection } from '../../src/world/atlas'
 import { buildDestination } from '../../src/world/outside/catalog'
 import { clamp, smooth, mix, random, hash } from '../../src/world/math'
@@ -36,10 +38,26 @@ async function init() {
   if (!document.fonts.check('400 200px ' + title)) throw Error('Missing title typeface')
 }
 async function setup(name) {
+  const previous = shot
   const s = (shot = edit.find((s) => s.name === name))
   if (monster) {
     monster.dispose()
     monster = undefined
+  }
+  const shop = ['video', 'staff', 'hinge', 'chairs']
+  // Continue a single take through the shop and the hinged doorway. Both
+  // sides stay in the same scene and use the same exposure history.
+  if (shop.indexOf(name) > 0 && previous?.name === shop[shop.indexOf(name) - 1]) return
+  if (opening && name === 'highway') {
+    const destination = opening.dest
+    const layers = opening.detach()
+    opening.dispose()
+    opening = undefined
+    g.clear()
+    g.attach(destination)
+    decor.push(layers.get(destination))
+    g.use(destination.place.key)
+    return
   }
   if (opening) {
     opening.dispose()
@@ -58,7 +76,19 @@ async function setup(name) {
     flicker: 1,
   })
   if (!s.id) return
-  if (name === 'door') {
+  if (shop.includes(name)) {
+    for (const d of decor.splice(0)) d.dispose()
+    g.clear()
+    const atlas = new Atlas(74)
+    const shop = makeSection(atlas.store.room, 0, 1, 0, atlas.store.seed)
+    const hall = atlas.at(0, 0)
+    await Promise.all([shop, hall, atlas.at(-1, 0), atlas.at(1, 0), atlas.at(0, -1)].map((s) => g.insert(s)))
+    for (const plate of g.plates.values())
+      if (plate.place.key !== shop.key) decor.push(new Decorations(plate, new Set()))
+    g.plates.get(hall.key).panel.visible = false
+    g.use(shop.key)
+    g.trimCache()
+  } else if (name === 'door') {
     for (const d of decor.splice(0)) d.dispose()
     g.clear()
     const atlas = new Atlas(74)
@@ -114,7 +144,22 @@ function shoot(frame, dt = 1 / fps) {
   )
   const cycle = time * (walk || 1.26) * Math.PI
   const scale = walk ? walk * 0.427 : 0.162
+  if (name === 'hinge') {
+    // Slow at the handle, then follow the panel on foot.
+    const stride = clamp((local - 0.51) / ((frames - 1) / fps - 0.51))
+    p[1] = 13.793 - 0.534 * smooth(local / 0.5) - 6.626 * stride * smooth(0.62 + stride * 2.17)
+    p[2] = mix(0.027, -0.181, smooth(stride))
+    p[3] -= 0.058 * Math.sin(Math.PI * smooth(local / 0.7))
+  }
   const [x, z, yaw, pitch, h, roll] = p
+  if (g.plates.has('store') && g.plates.has('0,0')) {
+    const s = edit.find((s) => s.name === 'hinge').start / fps
+    const amount = smooth((time - s) / 0.91) * (1 - smooth((time - s - 1.976) / 0.99))
+    const angle = stock.swing * amount
+    g.plates.get('store').panel.rotation.y = -angle
+    Object.assign(g.plates.get('0,0').place.panel, leaf(angle))
+    g.use(z < 12 ? '0,0' : 'store')
+  }
   g.camera.position.set(
     x + sin(cycle) * 0.026 * scale,
     h + 0.027 * scale * cos(cycle * 2) + 0.006 * scale * sin(0.918 * time),
@@ -132,19 +177,9 @@ function shoot(frame, dt = 1 / fps) {
   fx.flicker = 1
   fx.glitch = fx.fade = fx.pressure = 0
   if (name === 'video') fx.fade = 1 - smooth(t * 11)
-  if (name === 'staff') {
-    fx.glitch = smooth((t - 0.86) * 7.32) * 0.731
-    fx.fade = smooth((t - 0.9) * 10)
-  } else if (name === 'fall') {
-    fx.glitch = (1 - smooth(t * 6.33)) * 0.535
-    fx.fade = (1 - smooth(t * 11.26)) * 0.879
-  } else if (name === 'table') fx.fade = smooth((t - 0.81) * 5.27)
+  else if (name === 'table') fx.fade = smooth((t - 0.81) * 5.27)
   else if (name === 'basin') fx.fade = 1 - smooth(t * 8.77)
-  else if (name === 'door' || name === 'highway') {
-    const f = name === 'door' ? 1 - t : t
-    fx.glitch = (1 - smooth(f * 9.81)) * 0.318
-    fx.fade = (1 - smooth(f * 12.11)) * 0.932
-  } else if (name === 'waiting') {
+  else if (name === 'waiting') {
     fx.pressure = 0.238
     fx.flicker = t < 0.5 ? 0.37 : 0.627
   } else if (name === 'pursuit') {
