@@ -28,12 +28,17 @@ uniform float uSecond;
 uniform float uViewFog;
 uniform vec3 uViewHaze;
 uniform float uTime;
+uniform vec4 uWakes[6];
+uniform vec2 uDrips[8];
+uniform int uDripCount;
 uniform float uBounce;
 uniform float uGain;
 uniform float uHeight;
 uniform float uSeed;
 uniform float uFlicker;
 uniform float uPass;
+uniform int uHaunting;
+uniform vec4 uBreaker;
 uniform float uLevel;
 uniform float uFog;
 uniform float uWaterLine;
@@ -163,7 +168,8 @@ vec3 probeDirection(vec3 direction){
     float t=max(.1,min(times.x,min(times.y,times.z)));
     return vP+direction*t-uProbe;
 }
-vec3 fresnelEnv(vec3 N,vec3 V,vec3 f,float rough,float wet,float water){
+vec3 fresnelEnv(vec3 N,vec3 V,vec3 f,float rough,float wet,float water,out vec4 ghost){
+    ghost=vec4(0.);
     float nv=sat(dot(N,V));
     vec3 R=reflect(-V,N);
     vec3 env=uHaze*.024;
@@ -182,8 +188,11 @@ vec3 fresnelEnv(vec3 N,vec3 V,vec3 f,float rough,float wet,float water){
         vec2 coord=p.xy/p.w*.5+.5;
         vec2 warp=N.xz*(.017+.036*water)/max(.55,nv);
         float mask=sat(min(min(coord.x,1.-coord.x),min(coord.y,1.-coord.y))*19.);
-        vec3 image=textureLod(uMirror,clamp(coord+warp,.005,.995),rough*3.7).rgb;
-        env=mix(env,image,uMirrorPower*mask*max(wet,1.-smoothstep(.29,.64,rough)));
+        vec4 image=textureLod(uMirror,clamp(coord+warp,.005,.995),rough*3.7);
+        // A reflection-only figure blots out the tiles behind it. Preserve
+        // the moving surface normal, depth clipping and roughness of the water.
+        if(uHaunting==1&&water>.5)ghost=vec4(image.rgb,uMirrorPower*mask*(1.-smoothstep(.024,.93,image.a)));
+        env=mix(env,image.rgb,uMirrorPower*mask*max(wet,1.-smoothstep(.29,.64,rough)));
     }
     return env*mix(f,max(vec3(1.-rough),f),pow5(1.-nv))*(1.-.54*rough);
 }
@@ -191,6 +200,35 @@ float wave(vec2 x){
     float t=uTime;
     return sin(dot(x,vec2(2.7,4.1))+t*.94)*.38+sin(dot(x,vec2(-4.7,3.3))+t*1.34)*.28
          + sin(dot(x,vec2(9.3,-6.7))-t*1.93)*.17+noise(x*3.3+t*.13)*.38;
+}
+// Slopes are in world XZ. The front travels at roughly sqrt(g * depth),
+// with a shorter, slower wave train behind it. Fade the crests before they alias.
+vec2 wakeNormal(float aa){
+    vec2 slope=vec2(0.);
+    float strength=1.-smoothstep(.024,.114,aa);
+    if(strength<.001)return slope;
+    for(int i=0;i<6;i++){
+        float age=uTime-uWakes[i].z;
+        if(age>2.52||(uLevel<1.&&i==3))break;
+        vec2 delta=vP.xz-uWakes[i].xy;
+        float radius=length(delta);
+        float front=radius-.111-age*1.47;
+        if(front>.32||front< -1.32)continue;
+        float fade=smoothstep(.0,.086,age)*(1.-smoothstep(.32,2.52,age))/(.87+radius*.96);
+        float phase=front*22.-front*front*9.07;
+        float width=front*mix(1.46,6.4,step(0.,front));
+        float crest=sin(phase)*exp(-width*width);
+        slope+=delta/max(.16,radius)*(.233*uWakes[i].w*fade*crest);
+    }
+    for(int i=0;i<8;i++){
+        if(i==uDripCount||(uLevel<1.&&i==3))break;
+        vec2 delta=vLocal.xz-uDrips[i];
+        float radius=length(delta);
+        if(radius>1.14)continue;
+        float impact=sin(32.*radius-uTime*16.+float(i))*exp(-3.87*radius);
+        slope+=(transpose(mat3(uWorldRoom))*vec3(delta.x,0.,delta.y)).xz*(.69/max(radius,.24))*impact;
+    }
+    return slope*strength;
 }
 void main(){
     if(uPass==1.&&(vP.y<=uMirrorLine+.006||vResponse.x==9.||vResponse.x==23.))discard;
@@ -557,7 +595,9 @@ void main(){
             if(poolMask<.531)discard;
         }
         float a=wave(vLocal.xz);
-        b=vec2(wave(vLocal.xz+vec2(.032,0))-a,wave(vLocal.xz+vec2(0,.032))-a)*.281;
+        vec3 ripple=vec3(wave(vLocal.xz+vec2(.032,0))-a,0.,wave(vLocal.xz+vec2(0,.032))-a);
+        b=(transpose(mat3(uWorldRoom))*ripple).xz*.281;
+        if(dist<11.&&uPass<.5&&(uDripCount>0||uTime-uWakes[0].z<2.52))b+=wakeNormal(aa);
         wet=1.;rough=.071;
         // Trace the refracted view to the tiled bottom before evaluating its glaze.
         float depth=uDepthPool>0.?uDepthPool:uWaterLine<0.?.116:max(.05,uWaterLine);
@@ -596,7 +636,7 @@ void main(){
             col*=mix(vec3(.69,.73,.67),vec3(.1,.15,.158),lane);
             b*=.22;
         }
-        b*=1.32+.23*wave(floorP*.39);
+        b*=vec2(1.,-1.)*(1.32+.23*wave(floorP*.39));
     }
     vec3 T=normalize(cross(abs(baseN.y)>.8?vec3(0,0,-1):vec3(0,1,0),baseN));
     vec3 N=normalize(baseN+T*b.x+cross(baseN,T)*b.y);
@@ -609,7 +649,18 @@ void main(){
         sunlit=sat((sky.a-.498)*2.);
     }
     float flicker=uFlicker*(1.+.004*sin(uTime*83.+uSeed));
-    direct*=uGain*flicker;
+    float mains=1.,fixturePower=1.;
+    if(uBreaker.w>.0&&uPass<1.5&&dot(uDay,uDay)<.0001){
+        vec2 offset=vP.xz-uBreaker.xy;
+        float radius=uBreaker.z;
+        float edge=length(offset)-radius;
+        float row=length(round(offset/4.8)*4.8)-radius;
+        // A breaker reaches whole banks of lamps at once. Reflected energy
+        // blends over a larger distance than the luminaires themselves.
+        mains=1.-uBreaker.w*.978*(1.-smoothstep(-3.3,3.3,edge));
+        fixturePower=1.-uBreaker.w*.99968*(1.-smoothstep(-.67,.67,row));
+    }
+    direct*=uGain*flicker*mains;
     if(uFire){
         vec3 pit=vec3(-.78,.687,5.723)-vLocal;
         float d2=dot(pit,pit);
@@ -621,7 +672,7 @@ void main(){
     }
     if(uRadius<13.&&vSurface.x<.01&&style==0&&vMap.x>=0.){
         float rim=1.-smoothstep(0.,1.32,12.-max(abs(vLocal.x),abs(vLocal.z)));
-        direct=mix(direct,(vec3(.055,.042,.024)+uBounce*vec3(.159,.103,.036))*flicker,rim);
+        direct=mix(direct,(vec3(.055,.042,.024)+uBounce*vec3(.159,.103,.036))*flicker*mains,rim);
     }
     vec3 gloss=vec3(0);
     vec3 f=mix(vec3(mix(.035,.021,wet)),vTint,metal);
@@ -650,7 +701,7 @@ void main(){
             float d2=max(.1,dot(d,d));
             if(uLamps[j].w==0.||d2>81.)continue;
             vec3 L=transpose(mat3(uWorldRoom))*d*inversesqrt(d2);
-            gloss+=specular(N,V,L,f,max(rough,.28))*uLamps[j].w/(d2+1.)*sat(L.y+.25)*flicker;
+            gloss+=specular(N,V,L,f,max(rough,.28))*uLamps[j].w/(d2+1.)*sat(L.y+.25)*flicker*mains;
         }
     }
     if(uFlash>0.&&dist<24.){
@@ -669,7 +720,8 @@ void main(){
         }
         if(uTorchGI>.5&&uBounce>.0)direct+=flashlightBounce(vP+baseN*.21)*uFlash*uBounce;
     }
-    if(rough<.8)gloss+=fresnelEnv(N,V,f,rough,wet,water);
+    vec4 ghost=vec4(0.);
+    if(rough<.8)gloss+=mains*fresnelEnv(N,V,f,rough,wet,water,ghost);
     if(water>.5){
         direct*=1.-.62*pow5(1.-sat(dot(V,N)));
         gloss*=1.27;
@@ -681,7 +733,8 @@ void main(){
         float optical=min(1.,dist*.14);
         result=result*mix(vec3(.83,1.,1.),vec3(.14,.729,.81),optical)*(.91+.71*ridge)+vec3(.004,.133,.157)*optical;
     }
-    if(vResponse.w>0.)result+=col*vResponse.w*flicker;
+    if(vResponse.w>0.)result+=col*vResponse.w*flicker*fixturePower;
+    result=mix(result,ghost.rgb*.44+gloss*.19,.914*ghost.a);
     // Integrate the fragment's room only up to the portal the sightline uses.
     // The rest of the segment sees the local mixture at the viewer's eye.
     vec2 ray=(mat3(uWorldRoom)*V).xz;
@@ -693,8 +746,8 @@ void main(){
     float haze=1.-exp(-pow(path,1.8)*.51);
     float farFade=smoothstep(uRange*.76,uRange,dist);
     vec3 air=mix(uHaze,uViewHaze,outer/max(.0001,path));
-    result=mix(mix(result,air,haze),uViewHaze,farFade);
-    float alpha=1.;
+    result=mix(mix(result,air*max(.13,mains),haze),uViewHaze,farFade);
+    float alpha=uHaunting==2?0.:1.;
     if(style==22){
         float fresnel=pow5(1.-abs(dot(V,baseN)));
         vec2 margin=.5-abs(vUv-.5);

@@ -3,6 +3,7 @@ out vec4 outColor;
 uniform sampler2D uScene;
 uniform sampler2D uDepth;
 uniform sampler2D uBloom;
+uniform sampler2D uFineLight;
 uniform sampler2D uAdapt;
 uniform sampler2D uTorchMap;
 uniform sampler2D uSunMap;
@@ -39,14 +40,17 @@ float zAt(vec2 uv){
     float z=texture(uDepth,uv).x;
     return uNear*uFar/(uFar-z*(uFar-uNear));
 }
+#ifndef RECONSTRUCT
 float obscurance(vec2 uv,float z,float rng){
     if(z>21.||uAO<1)return 1.;
     float sum=0.;
     vec2 px=vec2(uPixel.x/uPixel.y,1.);
     for(int i=0;i<16;i++){
         if(i>=uAO)break;
-        float phi=2.399963*float(i)+rng*6.28;
-        float r=(float(i)+.62)/float(uAO);
+        // Stratify angular jitter within the spiral. Adjacent pixels now
+        // read nearby depth texels instead of unrelated sides of the kernel.
+        float phi=2.399963*float(i)+(rng-.5)*6.283185/float(uAO);
+        float r=(float(i)+.33+.58*rng)/float(uAO);
         vec2 tap=vec2(cos(phi),sin(phi))*px*clamp(.18/z,.006,.09)*r;
         float d1=z-zAt(uv+tap),d2=z-zAt(uv-tap);
         float w=1.-smoothstep(.23,.73,min(abs(d1),abs(d2)));
@@ -91,6 +95,45 @@ vec3 scatter(vec2 uv,float rng){
     }
     return light*stepSize;
 }
+#endif
+
+#ifdef LIGHT_PASS
+// Anchor each sample at an actual full-resolution depth texel. Sampling the
+// boundary between four pixels can change the chosen surface as the eye moves.
+void main(){
+    vec2 uv=(2.*gl_FragCoord.xy-.5)*uPixel;
+    float rnd=hash(gl_FragCoord.xy+vec2(floor(uTime*48.),0));
+    float ao=obscurance(uv,zAt(uv),hash(gl_FragCoord.xy));
+    outColor=vec4(scatter(uv,rnd),ao);
+}
+#else
+#ifdef RECONSTRUCT
+// Depth-aware bilinear reconstruction. Reject shafts on the far side of
+// a column when evaluating a near pixel. Preserve full-resolution geometry,
+// specular response, reflections and the camera's lens distortion.
+vec4 lightingAt(vec2 uv,float z){
+    vec2 coord=(uv/uPixel-.5)*.5;
+    vec2 frac=fract(coord);
+    ivec2 base=ivec2(floor(coord));
+    ivec2 edge=textureSize(uFineLight,0)-1;
+    vec4 accum=vec4(0.);
+    float weight=0.;
+    float scale=1./(.025+.012*z);
+    for(int i=0;i<4;i++){
+        ivec2 o=ivec2(i&1,i>>1);
+        ivec2 point=clamp(base+o,ivec2(0),edge);
+        vec2 xy=mix(1.-frac,frac,vec2(o));
+        float raw=texelFetch(uDepth,2*point,0).x;
+        float depth=uNear*uFar/(uFar-raw*(uFar-uNear));
+        float separation=(depth-z)*scale;
+        float w=xy.x*xy.y/(1.+separation*separation);
+        accum+=w*texelFetch(uFineLight,point,0);
+        weight+=w;
+    }
+    vec4 light=accum/max(.0001,weight);
+    return mix(vec4(0.,0.,0.,1.),light,smoothstep(.0003,.012,weight));
+}
+#endif
 vec3 filmic(vec3 x){
     return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
 }
@@ -109,8 +152,13 @@ void main(){
         c.b=texture(uScene,uv-shift).b;
     }
     float z=zAt(uv);
+#ifdef RECONSTRUCT
+    vec4 atmosphere=lightingAt(uv,z);
+    c=c*atmosphere.a+atmosphere.rgb;
+#else
     c*=obscurance(uv,z,hash(gl_FragCoord.xy));
     c+=scatter(uv,rnd);
+#endif
     vec3 glow=texture(uBloom,uv).rgb;
     c+=glow*.092;
     float adaptation=texture(uAdapt,vec2(.5)).r;
@@ -131,3 +179,4 @@ void main(){
     }
     outColor=vec4(max(display,vec3(0))*(1.-uBlack),1.);
 }
+#endif

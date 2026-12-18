@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {FullPass,target} from './optics'
-const record=`
+import { FullPass, target } from './optics'
+const record = `
 in vec2 vUv;out vec4 color;uniform sampler2D source;
 void main(){
   vec2 size=vec2(textureSize(source,0));
@@ -12,25 +12,31 @@ void main(){
 
 // Keep a few seconds of low-resolution frames on the GPU. This is a visual
 // effect in one auditorium. No video is read back, stored or transmitted.
-export class Projector{
-  private frames:T.WebGLRenderTarget[]=[]
-  private copy=new FullPass(record,{source:null})
-  private next=0
-  private position=0
-  get texture(){return this.frames[this.position]?.texture??this.frames[0]?.texture??null}
-  advance(gl:T.WebGLRenderer,scene:T.WebGLRenderTarget,time:number,small:boolean){
-    if(time<this.next)return
-    this.next=time+(small?.238:.117)
-    const count=small?11:22
-    const width=small?192:416
-    if(!this.frames[this.position])this.frames.push(target(width,width*9/16,false))
-    this.copy.set({source:scene.texture})
-    this.copy.draw(gl,this.frames[this.position])
-    this.position=(this.position+1)%count
+export class Projector {
+  private frames: T.WebGLRenderTarget[] = []
+  private copy = new FullPass(record, { source: null })
+  private next = 0
+  private position = 0
+  get texture() {
+    return this.frames[this.position]?.texture ?? this.frames[0]?.texture ?? null
   }
-  clear(){
-    for(const frame of this.frames)frame.dispose()
-    this.frames=[];this.position=this.next=0
+  advance(gl: T.WebGLRenderer, scene: T.WebGLRenderTarget, time: number, small: boolean) {
+    if (time < this.next) return
+    this.next = time + (small ? 0.238 : 0.117)
+    const count = small ? 11 : 22
+    const width = small ? 192 : 416
+    if (!this.frames[this.position]) this.frames.push(target(width, (width * 9) / 16, false))
+    this.copy.set({ source: scene.texture })
+    this.copy.draw(gl, this.frames[this.position])
+    this.position = (this.position + 1) % count
   }
-  dispose(){this.copy.dispose();this.clear()}
+  clear() {
+    for (const frame of this.frames) frame.dispose()
+    this.frames = []
+    this.position = this.next = 0
+  }
+  dispose() {
+    this.copy.dispose()
+    this.clear()
+  }
 }

@@ -16,12 +16,12 @@
   <link rel="canonical" href="https://nearbycoder.github.io/backrooms-dead-air/" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="./mark.svg" type="image/svg+xml" />
-  <link rel="preload" href="./art/column.webp" as="image" fetchpriority="high" />
+  <link rel="preload" href="./art/column.avif" type="image/avif" as="image" fetchpriority="high" />
   <title>Backrooms: Dead Air — Play in your browser</title>
 </head>
 <body>
-  <main id="home">
-    <div id="scenes" aria-hidden="true"><img class="scene shown" id="cover" src="./art/column.webp" alt="" fetchpriority="high" /></div>
+  <main id="home" inert>
+    <div id="scenes" aria-hidden="true"><picture><source type="image/avif" srcset="./art/column.avif" /><img class="scene shown" id="cover" src="./art/column.webp" alt="" fetchpriority="high" /></picture></div>
     <div class="grade"></div>
     <div class="noise"></div>
     <header class="mast">
@@ -64,7 +64,11 @@
       <div class="tapes mono"><i data-icon="tape"></i><span id="tally">0 / 8</span></div>
       <div id="stats" class="mono" hidden></div>
       <div id="reticle"></div>
-      <div class="signal mono" id="signal" hidden></div>
+      <div class="signal mono" id="signal" hidden>
+        <span id="sourceName"></span>
+        <svg id="bearing" aria-hidden="true" width="16" height="16" viewBox="-8 -8 16 16"><path d="M0 -7L6 6L0 3L-6 6Z" fill="currentColor"/></svg>
+        <span id="range"></span>
+      </div>
       <div id="message" aria-live="polite"></div>
       <div id="subtitle" aria-live="polite"></div>
       <div id="usePrompt" hidden></div>

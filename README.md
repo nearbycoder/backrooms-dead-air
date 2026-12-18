@@ -1,5 +1,66 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+[![Backrooms Dead Air. A column of chairs disappears into the ceiling of an empty office.](public/media/share.jpg)](https://nearbycoder.github.io/backrooms-dead-air/)
 
-# BackRooms
+# Backrooms · Dead Air
 
-Created in [T3 Code](https://t3.codes).
+[**Play in your browser**](https://nearbycoder.github.io/backrooms-dead-air/) · [Watch the trailer](https://nearbycoder.github.io/backrooms-dead-air/media/trailer.mp4) · [How the world is built](docs/world.md) · [Build and test](docs/build.md)
+
+It’s October 14, 1998. You’re closing After Hours Video. Someone just returned a tape of the stockroom, filmed from inside the wall.
+
+Walk past the shelves and through the staff door. Follow the static to a television, take the tape beside it, and listen to the recording. There’s one tape in each of eight districts. When the phone rings, you can go home.
+
+![Sun through the windows of the drained swimming hall, captured in the game](public/media/pool.webp)
+
+## Getting lost
+
+The maze extends in every direction. Each run rearranges the neighborhoods. A strip of carpet might open onto an empty shopping center, a service tunnel or the shallow end of a pool. The game streams a local piece of the world as you walk.
+
+- **2,048 floor plans** pass a structural comparison across all rotations and reflections. Eight districts have 256 each. A further 208 section templates include the opening rooms and pieces of large connected spaces. Those 208 are outside the count.
+- **3,520 Blender mesh variants** span 55 prop families. Different finishes, placements and reduced-detail copies don’t increase that number.
+- **Walk-through doors** lead to eight different places beyond the video store. Walk through an opening at any speed and look for a photograph on the other side.
+- **Eight master reels** are hidden at the centers of eight landmarks. Finding them all changes the ending. All 16 recordings have an audio track, a captioned video and a transcript in the tape log.
+- **Three hunters** react differently to movement, light and eye contact. Listen before you run. Your encounter notes and the recovered tapes offer clues.
+
+The game saves a live trip in this browser when local storage is available. It saves the hunter too. Getting caught ends the trip, clears the save and sends you back to the store for a new run. Your floor plan sketchbook persists separately. Open the tape log to compare this run with all the rooms you’ve surveyed on this device.
+
+## Playing
+
+| Action | Keyboard and mouse | Standard controller |
+| --- | --- | --- |
+| Walk and turn | WASD and mouse, drag or arrow keys | Left and right sticks |
+| Look up or down | Mouse or Page Up / Page Down | Right stick |
+| Run / crouch | Shift / C | RT or left stick click / B |
+| Interact | E | A |
+| Flashlight | F | X |
+| Track a signal | R | Y |
+| Mark a wall | Q | LB |
+| Tape log | Tab or J | View |
+| Pause | Esc or P | Start |
+| Compare bounced light | G | Settings |
+| Fullscreen | M | Settings |
+
+On a touchscreen, drag on the left to walk and on the right to look. Use the hand to interact. Running and crouching are toggles. The radio normally gives a direct bearing. **Guide radio through passages** turns its arrow toward walkable openings and keeps it tuned to one destination. The distance stays a straight-line measurement.
+
+The game contains sudden noises, pursuit and intermittent flashing lights. Settings include light flashes, camera motion, film grain, field of view, exposure, narration and sound captions.
+
+## Performance
+
+A recent browser with WebGL 2 and hardware acceleration is recommended. The title screen loads separately from the renderer. Opening the trailer or playing a tape fetches that video on demand.
+
+Use **Settings → GPU quality** before starting or while paused. Auto adjusts to sustained frame times. Phone uses smaller textures and compact models. Balanced and above include a moving flashlight bounce. Native renders at the display’s pixel density up to the GPU texture limit. Settings reports the render dimensions and can show the live frame rate. HDR highlights are optional on compatible displays and browsers. See [the quality table and rendering notes](docs/world.md#lighting-and-performance).
+
+## Run locally
+
+Use a recent Node.js release with npm. The geometry, lightmaps, textures and media are included.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open the local URL Vite prints. Run `npm test` to check the world and `npm run build` to type-check and generate the static site. [Build notes](docs/build.md) cover the optional Blender, C++ and media pipelines, browser tests and profiling.
+
+## Credits
+
+An independent game inspired by the Backrooms internet legend. The [original Level 0 setting](https://backrooms-wiki.wikidot.com/level-0), the [Poolrooms](https://backrooms-wiki.wikidot.com/level-37) and [the cinematography of Backrooms](https://theasc.com/article/backrooms-cinematography-cox/) informed the environments. The story, locations, creatures, models and recordings in Dead Air were made for this game.
+
+The rendering approach follows OpenAI’s [Building Afterlight with Astra](https://developers.openai.com/blog/building-afterlight-with-astra). Built with [Three.js](public/licenses/three.txt), TypeScript, Vite and Blender. [Surface scans](docs/materials.md) come from Poly Haven. See [key art](docs/art.md) and [synthetic voice and audio notes](docs/build.md#sound-and-footage). The typefaces are [Anton](public/licenses/anton.txt), [Inter](public/licenses/inter.txt) and [IBM Plex Mono](public/licenses/ibm-plex-mono.txt).

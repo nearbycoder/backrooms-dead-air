@@ -1,20 +1,21 @@
-import {BeamBlockers} from './occlusion'
-import {ExtendedDisplay} from './display'
-import {Dust} from './dust'
-import {Projector} from './projector'
-import {furniture} from './props'
+import { Traces } from './traces'
+import { BeamBlockers } from './occlusion'
+import { ExtendedDisplay } from './display'
+import { Dust } from './dust'
+import { Projector } from './projector'
+import { furniture } from './props'
 import * as T from 'three'
-import {Optics,FullPass,target,uniforms,type FrameFX} from './optics'
-import {type Placement,Plate,buildTemplate,type Template,type Maps} from './plate'
-import {Signs} from './signs'
-import {surfaces} from './textures'
-import {presets,qualitySize,initialLevel,Adaptive} from './quality'
+import { Optics, FullPass, target, uniforms, type FrameFX } from './optics'
+import { type Placement, shadowMaterial, Plate, buildTemplate, type Template, type Maps } from './plate'
+import { Signs } from './signs'
+import { surfaces } from './textures'
+import { presets, qualitySize, initialLevel, Adaptive } from './quality'
 import bounce from './shaders/bounce.frag?raw'
-import {SIZE} from '../world/room'
-import {clamp,smooth} from '../world/math'
-const up=new T.Vector3(0,1,0)
-const matrix=(cam:T.Camera,mat=new T.Matrix4())=>mat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
-const foliageMask=`
+
+import { clamp, smooth } from '../world/math'
+const matrix = (cam: T.Camera, mat = new T.Matrix4()) =>
+  mat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+const foliageMask = `
   uniform sampler2D branch;
   in vec3 needle;
   void cutBough(){
@@ -23,452 +24,736 @@ const foliageMask=`
       if(max(coverage.r,coverage.g*step(1.5,needle.z))<.344)discard;
     }
   }`
-const basicDepth=new T.ShaderMaterial({
-  glslVersion:T.GLSL3,side:T.DoubleSide,colorWrite:false,uniforms:uniforms({branch:null}),
-  vertexShader:`in vec4 response;out vec3 needle;
+// Resolve static solid faces before the expensive PBR material. Cutouts,
+// water and animated vertices must still be evaluated by the color pass.
+const shellDepth = new T.ShaderMaterial({
+  glslVersion: T.GLSL3,
+  side: T.DoubleSide,
+  colorWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: 1,
+  polygonOffsetUnits: 1,
+  vertexShader: `in vec4 response;
+ out float keep;
+ void main(){
+   float s=response.x;
+   keep=float(s<9.||(s>=10.&&s<18.)||s==24.||(s>=26.&&s<29.)||(s>=31.&&s<36.)||s==37.);
+   vec4 world=modelMatrix*vec4(position,1.);
+   gl_Position=projectionMatrix*viewMatrix*world;
+ }`,
+  fragmentShader: `in float keep;out vec4 color;
+ void main(){if(keep<.99999)discard;color=vec4(0);}`,
+})
+const basicDepth = new T.ShaderMaterial({
+  glslVersion: T.GLSL3,
+  side: T.DoubleSide,
+  colorWrite: false,
+  uniforms: uniforms({ branch: null }),
+  vertexShader: `in vec4 response;out vec3 needle;
     void main(){
       needle=vec3(uv,response.x-40.);
       bool glass=response.x==9.||response.x==11.||response.x==13.||response.x==23.||response.x==36.;
       gl_Position=glass?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
-  fragmentShader:foliageMask+`out vec4 color;void main(){cutBough();color=vec4(0);}`,
+  fragmentShader: foliageMask + `out vec4 color;void main(){cutBough();color=vec4(0);}`,
 })
-const rsm=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:uniforms({branch:null}),side:T.DoubleSide,vertexShader:`
+const rsm = new T.ShaderMaterial({
+  glslVersion: T.GLSL3,
+  uniforms: uniforms({ branch: null }),
+  side: T.DoubleSide,
+  vertexShader: `
   in vec3 tint;in vec4 response;
   out vec3 albedo;out vec3 needle;
   void main(){needle=vec3(uv,response.x-40.);albedo=tint*float(response.w<.1);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:foliageMask+`in vec3 albedo;out vec4 color;void main(){cutBough();color=vec4(albedo,1.);}`})
-export interface RenderFX extends FrameFX {torch:boolean,bounce:boolean,flicker:number}
+  fragmentShader:
+    foliageMask + `in vec3 albedo;out vec4 color;void main(){cutBough();color=vec4(albedo,1.);}`,
+})
+export interface RenderFX extends FrameFX {
+  torch: boolean
+  bounce: boolean
+  flicker: number
+}
 export class Engine {
-  gl:T.WebGLRenderer
-  scene=new T.Scene()
-  camera=new T.PerspectiveCamera(69,1,.045,106)
-  plates=new Map<string,Plate>()
-  active?:Plate
-  detached=new Set<Plate>()
-  cache=new Map<string,Promise<Template>>()
-  loading=new Map<string,number>()
-  maps!:Maps
-  surfaceJob=0
-  surfaceRevision=0
-  compact=false
-  get wantsCompact(){return this.level<2||this.auto&&matchMedia('(pointer:coarse)').matches}
-  optics:Optics
-  display:ExtendedDisplay
-  projector=new Projector()
-  dust=new Dust()
-  hdr:boolean
-  auto=true
-  level=initialLevel()
-  adaptive=new Adaptive()
-  width=1
-  height=1
-  materials=new Set<T.ShaderMaterial>()
-  torchCam=new T.PerspectiveCamera(65,1,.055,24)
-  torchRT=target(512,512,false,true)
-  torchVP=new T.Matrix4()
-  torchInv=new T.Matrix4()
-  gridOrigin=new T.Vector3()
-  blockers=new BeamBlockers()
-  gi:FullPass
-  grid:T.WebGLRenderTarget
-  mirror:T.WebGLRenderTarget
-  alternate?:T.WebGLRenderTarget
-  secondVP=new T.Matrix4()
-  air=new T.Vector3()
-  zero=new T.Vector3()
-  gaze=new T.Vector3()
-  mirrorCam=new T.PerspectiveCamera()
-  mirrorVP=new T.Matrix4()
-  motion=target(768,768,false,true)
-  motionVP=new T.Matrix4()
-  private outdoorDepth=''
-  private outdoorCenter=new T.Vector3()
-  lightCam=new T.OrthographicCamera(-16,16,16,-16,.05,68)
-  frame=0
-  skipAdaptive=false
-  onQuality?:()=>void
-  get q(){return presets[this.level]}
-  constructor(public canvas:HTMLCanvasElement){
-    const gl=this.gl=new T.WebGLRenderer({canvas,powerPreference:'high-performance',alpha:false,antialias:false,stencil:false,depth:true,preserveDrawingBuffer:false})
-    gl.autoClear=true;gl.info.autoReset=false
-    gl.outputColorSpace=T.SRGBColorSpace
-    this.hdr=gl.extensions.has('EXT_color_buffer_float')||gl.extensions.has('EXT_color_buffer_half_float')
-    this.display=new ExtendedDisplay(canvas)
-    this.optics=new Optics(this.hdr)
+  gl: T.WebGLRenderer
+  scene = new T.Scene()
+  camera = new T.PerspectiveCamera(69, 1, 0.045, 106)
+  plates = new Map<string, Plate>()
+  active?: Plate
+  detached = new Set<Plate>()
+  cache = new Map<string, Promise<Template>>()
+  loading = new Map<string, number>()
+  maps!: Maps
+  private signs?: Signs
+  private preparedStore?: { compact: boolean; assets: T.BufferGeometry }
+  surfaceJob = 0
+  surfaceRevision = 0
+  compact = false
+  get wantsCompact() {
+    return this.level < 2 || (this.auto && matchMedia('(pointer:coarse)').matches)
+  }
+  optics: Optics
+  display: ExtendedDisplay
+  projector = new Projector()
+  dust = new Dust()
+  traces = new Traces()
+  breaker = new T.Vector4(0, 0, 0, 0)
+  hdr: boolean
+  auto = true
+  level = initialLevel()
+  adaptive = new Adaptive()
+  width = 1
+  height = 1
+  materials = new Set<T.ShaderMaterial>()
+  torchCam = new T.PerspectiveCamera(65, 1, 0.055, 24)
+  torchRT = target(512, 512, false, true)
+  torchVP = new T.Matrix4()
+  torchInv = new T.Matrix4()
+  gridOrigin = new T.Vector3()
+  blockers = new BeamBlockers()
+  gi: FullPass
+  grid: T.WebGLRenderTarget
+  mirror: T.WebGLRenderTarget
+  alternate?: T.WebGLRenderTarget
+  secondVP = new T.Matrix4()
+  air = new T.Vector3()
+  zero = new T.Vector3()
+  gaze = new T.Vector3()
+  mirrorCam = new T.PerspectiveCamera()
+  mirrorVP = new T.Matrix4()
+  private waterPlane = new T.Vector4()
+  private farCorner = new T.Vector4()
+  motion = target(768, 768, false, true)
+  motionVP = new T.Matrix4()
+  private outdoorDepth = ''
+  private outdoorCenter = new T.Vector3()
+  lightCam = new T.OrthographicCamera(-16, 16, 16, -16, 0.05, 68)
+  frame = 0
+  skipAdaptive = false
+  onQuality?: () => void
+  get q() {
+    return presets[this.level]
+  }
+  constructor(public canvas: HTMLCanvasElement) {
+    const gl = (this.gl = new T.WebGLRenderer({
+      canvas,
+      powerPreference: 'high-performance',
+      alpha: false,
+      antialias: false,
+      stencil: false,
+      depth: true,
+      preserveDrawingBuffer: false,
+    }))
+    gl.autoClear = true
+    gl.info.autoReset = false
+    gl.outputColorSpace = T.SRGBColorSpace
+    this.hdr = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float')
+    this.display = new ExtendedDisplay(canvas)
+    this.optics = new Optics(this.hdr)
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
-    this.grid=target(144,8,this.hdr)
-    this.gi=new FullPass(bounce,{uDepth:null,uColor:null,uInverse:this.torchInv,uVP:this.torchVP,uBlockCount:0,uBlockers:this.blockers.data,uGrid:this.gridOrigin,uSamples:24})
-    this.mirror=target(32,32,this.hdr,true)
-    this.mirror.texture.generateMipmaps=true;this.mirror.texture.minFilter=T.LinearMipmapLinearFilter
-    this.camera.rotation.order='YXZ'
-    this.scene.add(this.dust.points)
-    this.scene.background=new T.Color(.035,.028,.013)
+    this.grid = target(144, 8, this.hdr)
+    this.gi = new FullPass(bounce, {
+      uDepth: null,
+      uColor: null,
+      uInverse: this.torchInv,
+      uVP: this.torchVP,
+      uBlockCount: 0,
+      uBlockers: this.blockers.data,
+      uGrid: this.gridOrigin,
+      uSamples: 24,
+    })
+    this.mirror = target(32, 32, this.hdr, true)
+    this.mirror.texture.generateMipmaps = true
+    this.mirror.texture.minFilter = T.LinearMipmapLinearFilter
+    this.camera.rotation.order = 'YXZ'
+    this.scene.add(this.dust.points, this.traces.prints)
+    this.scene.background = new T.Color(0.035, 0.028, 0.013)
   }
-  async init(update:(n:number)=>void=()=>{}){
-    this.compact=this.wantsCompact
-    const tex=await surfaces(this.compact,update)
-    this.maps={...tex,signs:new Signs()}
+  async init(update: (n: number) => void = () => {}, shop?: Placement, threshold?: Placement) {
+    const compact = (this.compact = this.wantsCompact)
+    const textures = surfaces(compact, update)
+    this.signs ??= new Signs()
+    // Download the opening scene and assemble its props during surface
+    // decoding. A flaky threshold transfer can be retried at the doorway.
+    if (threshold) void this.template(threshold).catch(() => {})
+    const [tex, assets] = await Promise.all([
+      textures,
+      shop ? furniture(shop.room.models, undefined, compact) : undefined,
+      shop ? this.template(shop) : undefined,
+    ])
+    this.maps = { ...tex, signs: this.signs }
+    if (assets) this.preparedStore = { compact, assets }
   }
-  private async refreshProps(small:boolean,generation:number){
-    const present=(p:Plate)=>this.detached.has(p)||this.plates.get(p.place.key)===p
+  private async refreshProps(small: boolean, generation: number) {
+    const present = (p: Plate) => this.detached.has(p) || this.plates.get(p.place.key) === p
     // Prioritize the active room and bound peak worker memory when changing
     // the slider in a large hall. Old meshes stay in use until replacements land.
-    const plates=[...this.plates.values(),...this.detached].filter(p=>p.compact!==small)
-    plates.sort((a,b)=>Number(b===this.active)-Number(a===this.active)||a.distance-b.distance)
-    while(plates.length&&generation===this.surfaceRevision){
-      const plate=plates.shift()!
-      if(!present(plate))continue
-      const {place:p}=plate
-      try{
-        const assets=await furniture(p.room.models,p.links?p.seed:undefined,small)
-        if(generation===this.surfaceRevision&&present(plate))plate.swapProps(assets,small)
+    const plates = [...this.plates.values(), ...this.detached].filter((p) => p.compact !== small)
+    plates.sort((a, b) => Number(b === this.active) - Number(a === this.active) || a.distance - b.distance)
+    while (plates.length && generation === this.surfaceRevision) {
+      const plate = plates.shift()!
+      if (!present(plate)) continue
+      const { place: p } = plate
+      try {
+        const assets = await furniture(p.room.models, p.links ? p.seed : undefined, small)
+        if (generation === this.surfaceRevision && present(plate)) plate.swapProps(assets, small)
         else assets.dispose()
-      }catch{
+      } catch {
         // Changing detail while offline is safe. Keep the last working mesh.
       }
     }
   }
-  refreshMaterials(){
-    if(!this.maps)return
-    const small=this.wantsCompact,generation=++this.surfaceRevision
+  refreshMaterials() {
+    if (!this.maps) return
+    const small = this.wantsCompact,
+      generation = ++this.surfaceRevision
     window.clearTimeout(this.surfaceJob)
-    if(this.compact===small&&[...this.plates.values(),...this.detached].every(p=>p.compact===small))return
+    if (
+      this.compact === small &&
+      [...this.plates.values(), ...this.detached].every((p) => p.compact === small)
+    )
+      return
     // Swiping through a row of settings should only start one transfer.
-    this.surfaceJob=window.setTimeout(async()=>{
-      void this.refreshProps(small,generation)
-      if(this.compact===small)return
-      try{
-        const next=await surfaces(small,()=>{})
-        if(generation!==this.surfaceRevision){next.albedo.dispose();next.normal.dispose();return}
-        this.maps.albedo.dispose();this.maps.normal.dispose()
-        Object.assign(this.maps,next);this.compact=small
-        for(const plate of [...this.plates.values(),...this.detached])plate.set({uAlbedo:next.albedo,uNormal:next.normal})
-      }catch{
+    this.surfaceJob = window.setTimeout(async () => {
+      void this.refreshProps(small, generation)
+      if (this.compact === small) return
+      try {
+        const next = await surfaces(small, () => {})
+        if (generation !== this.surfaceRevision) {
+          next.albedo.dispose()
+          next.normal.dispose()
+          return
+        }
+        this.maps.albedo.dispose()
+        this.maps.normal.dispose()
+        Object.assign(this.maps, next)
+        this.compact = small
+        for (const plate of [...this.plates.values(), ...this.detached])
+          plate.set({ uAlbedo: next.albedo, uNormal: next.normal })
+      } catch {
         // The previous set stays usable if the user is temporarily offline.
       }
-    },280)
+    }, 280)
   }
-  quality(value:number){
-    const old=this.level
-    this.auto=value<0
-    this.level=this.auto?initialLevel():clamp(value,0,presets.length-1)
-    this.adaptive.clear();this.refreshMaterials()
-    if(old!==this.level)for(const p of [...this.plates.values(),...this.detached])p.dropGPU()
+  quality(value: number) {
+    const old = this.level
+    this.auto = value < 0
+    this.level = this.auto ? initialLevel() : clamp(value, 0, presets.length - 1)
+    this.adaptive.clear()
+    this.refreshMaterials()
+    if (old !== this.level) for (const p of [...this.plates.values(), ...this.detached]) p.dropGPU()
     this.resize()
   }
-  resize(w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight){
-    const {width,height}=qualitySize(this.level,w,h,window.devicePixelRatio||1,this.gl.capabilities.maxTextureSize,this.auto?this.adaptive.scale:1)
-    this.width=width;this.height=height
-    this.camera.aspect=w/h
+  resize(
+    w = this.canvas.clientWidth || window.innerWidth,
+    h = this.canvas.clientHeight || window.innerHeight,
+  ) {
+    const { width, height } = qualitySize(
+      this.level,
+      w,
+      h,
+      window.devicePixelRatio || 1,
+      this.gl.capabilities.maxTextureSize,
+      this.auto ? this.adaptive.scale : 1,
+    )
+    this.width = width
+    this.height = height
+    this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
-    this.gl.setSize(width,height,false)
-    this.optics.resize(width,height)
-    this.torchRT.setSize(this.q.torch,this.q.torch)
-    if(!this.active?.room.spec.exterior)this.motion.setSize(this.q.torch,this.q.torch)
-    this.mirror.setSize(Math.max(4,Math.ceil(width*this.q.mirror)),Math.max(4,Math.ceil(height*this.q.mirror)))
-    this.alternate?.setSize(this.mirror.width,this.mirror.height)
+    this.gl.setSize(width, height, false)
+    this.optics.resize(width, height)
+    this.torchRT.setSize(this.q.torch, this.q.torch)
+    if (!this.active?.room.spec.exterior) this.motion.setSize(this.q.torch, this.q.torch)
+    this.mirror.setSize(
+      Math.max(4, Math.ceil(width * this.q.mirror)),
+      Math.max(4, Math.ceil(height * this.q.mirror)),
+    )
+    this.alternate?.setSize(this.mirror.width, this.mirror.height)
     this.onQuality?.()
   }
-  async template(p:Placement){
-    const id=p.room.id
-    let promise=this.cache.get(id)
-    if(!promise){
-      promise=buildTemplate(p.room,this.maps.signs)
-      this.cache.set(id,promise)
-      promise.catch(()=>this.cache.delete(id))
-    }else{this.cache.delete(id);this.cache.set(id,promise)}
+  async template(p: Placement) {
+    const id = p.room.id
+    let promise = this.cache.get(id)
+    if (!promise) {
+      promise = buildTemplate(p.room, this.signs!)
+      this.cache.set(id, promise)
+      promise.catch(() => this.cache.delete(id))
+    } else {
+      this.cache.delete(id)
+      this.cache.set(id, promise)
+    }
     return await promise
   }
-  async prepare(p:Placement,stillNeeded:()=>boolean=()=>true){
-    const id=p.room.id
-    this.loading.set(id,(this.loading.get(id)||0)+1)
-    const small=this.wantsCompact
-    const [data,assets]=await Promise.all([this.template(p),furniture(p.room.models,p.links?p.seed:undefined,small)]).finally(()=>{
-      const left=(this.loading.get(id)||1)-1
-      if(!left)this.loading.delete(id)
-      else this.loading.set(id,left)
+  async prepare(p: Placement, stillNeeded: () => boolean = () => true) {
+    const id = p.room.id
+    this.loading.set(id, (this.loading.get(id) || 0) + 1)
+    const small = this.wantsCompact
+    let ready: T.BufferGeometry | undefined
+    if (id === 'store' && this.preparedStore) {
+      if (this.preparedStore.compact === small) ready = this.preparedStore.assets
+      else this.preparedStore.assets.dispose()
+      this.preparedStore = undefined
+    }
+    const [data, assets] = await Promise.all([
+      this.template(p),
+      ready ?? furniture(p.room.models, p.links ? p.seed : undefined, small),
+    ]).finally(() => {
+      const left = (this.loading.get(id) || 1) - 1
+      if (!left) this.loading.delete(id)
+      else this.loading.set(id, left)
     })
-    if(!stillNeeded()){assets.dispose();return}
-    const plate=new Plate(p,data,this.maps,assets,small)
+    if (!stillNeeded()) {
+      assets.dispose()
+      return
+    }
+    const plate = new Plate(p, data, this.maps, assets, small)
     this.detached.add(plate)
-    if(small!==this.wantsCompact)this.refreshMaterials()
+    if (small !== this.wantsCompact) this.refreshMaterials()
     return plate
   }
-  release(plate:Plate){
-    if(this.detached.delete(plate))plate.dispose()
+  release(plate: Plate) {
+    if (this.detached.delete(plate)) plate.dispose()
   }
-  attach(plate:Plate){
+  attach(plate: Plate) {
     this.detached.delete(plate)
     this.scene.add(plate.scene)
-    this.plates.set(plate.place.key,plate)
+    this.plates.set(plate.place.key, plate)
     return plate
   }
-  async insert(p:Placement,stillNeeded:()=>boolean=()=>true){
-    const plate=await this.prepare(p,stillNeeded)
-    if(!plate)return
-    if(this.plates.has(p.key)||!stillNeeded()){this.release(plate);return}
+  async insert(p: Placement, stillNeeded: () => boolean = () => true) {
+    const plate = await this.prepare(p, stillNeeded)
+    if (!plate) return
+    if (this.plates.has(p.key) || !stillNeeded()) {
+      this.release(plate)
+      return
+    }
     return this.attach(plate)
   }
-  remove(key:string){
-    const p=this.plates.get(key);if(!p)return
-    if(this.active===p)this.active=undefined
-    p.dispose();this.plates.delete(key)
+  remove(key: string) {
+    const p = this.plates.get(key)
+    if (!p) return
+    if (this.active === p) this.active = undefined
+    p.dispose()
+    this.plates.delete(key)
   }
-  trimCache(){
-    const keep=new Set([...this.plates.values(),...this.detached].map(p=>p.room.id))
-    for(const [id,data] of this.cache){
-      if(this.cache.size<=Math.max(keep.size,this.level<2?12:21))break
-      if(!keep.has(id)&&!this.loading.has(id)){this.cache.delete(id);void data.then(d=>d.dispose(),()=>{})}
+  trimCache() {
+    const keep = new Set([...this.plates.values(), ...this.detached].map((p) => p.room.id))
+    for (const [id, data] of this.cache) {
+      if (this.cache.size <= Math.max(keep.size, this.level < 2 ? 12 : 21)) break
+      if (!keep.has(id) && !this.loading.has(id)) {
+        this.cache.delete(id)
+        void data.then(
+          (d) => d.dispose(),
+          () => {},
+        )
+      }
     }
   }
-  clear(){
+  clear() {
+    this.traces.clear()
+    this.breaker.w = 0
     this.projector.clear()
-    for(const key of this.plates.keys())this.remove(key)
-    this.active=undefined
+    for (const key of this.plates.keys()) this.remove(key)
+    this.active = undefined
   }
-  use(key:string){
-    const plate=this.plates.get(key)
-    if(!plate)return
-    this.active=plate
-    const far=plate.room.spec.exterior?196:106
-    if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix()}
+  use(key: string) {
+    const plate = this.plates.get(key)
+    if (!plate) return
+    this.active = plate
+    const far = plate.room.spec.exterior ? 196 : 106
+    if (this.camera.far !== far) {
+      this.camera.far = far
+      this.camera.updateProjectionMatrix()
+    }
   }
-  all(values:Record<string,unknown>){
-    for(const p of this.plates.values())if(p.scene.visible)p.set(values)
-    for(const mat of this.materials)for(const k in values)if(mat.uniforms[k])mat.uniforms[k].value=values[k]
+  all(values: Record<string, unknown>) {
+    for (const p of this.plates.values()) if (p.scene.visible) p.set(values)
+    for (const mat of this.materials)
+      for (const k in values) if (mat.uniforms[k]) mat.uniforms[k].value = values[k]
   }
-  setupSun(p:Plate,follow=false){
-    basicDepth.uniforms.branch.value=p.data.sprig
-    const cam=this.lightCam,center=follow?this.camera.position:p.scene.position
-    const size=follow?9:p.room.spec.exterior?53:p.room.spec.zone==='store'?18:17
-    cam.far=p.room.spec.exterior?202:68
-    cam.left=cam.bottom=-size;cam.right=cam.top=size
-    cam.position.copy(center).addScaledVector(p.sun,p.room.spec.exterior?97:32)
-    cam.lookAt(center);cam.updateProjectionMatrix();cam.updateMatrixWorld()
-    if(follow&&p.room.spec.exterior){
+  setupSun(p: Plate, follow = false) {
+    basicDepth.uniforms.branch.value = p.data.sprig
+    const cam = this.lightCam,
+      center = follow ? this.camera.position : p.scene.position
+    const size = follow ? 9 : p.room.spec.exterior ? 53 : p.room.spec.zone === 'store' ? 18 : 17
+    cam.far = p.room.spec.exterior ? 202 : 68
+    cam.left = cam.bottom = -size
+    cam.right = cam.top = size
+    cam.position.copy(center).addScaledVector(p.sun, p.room.spec.exterior ? 97 : 32)
+    cam.lookAt(center)
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    if (follow && p.room.spec.exterior) {
       // Anchor the local light projection to the global texel lattice so the
       // shadow of a cable cannot swim on the ground after a cache refresh.
-      const m=cam.matrixWorldInverse.elements,step=2*size/this.motion.width
-      const x=m[12]-Math.round(m[12]/step)*step
-      const y=m[13]-Math.round(m[13]/step)*step
-      cam.translateX(x);cam.translateY(y);cam.updateMatrixWorld()
+      const m = cam.matrixWorldInverse.elements,
+        step = (2 * size) / this.motion.width
+      const x = m[12] - Math.round(m[12] / step) * step
+      const y = m[13] - Math.round(m[13] / step) * step
+      cam.translateX(x)
+      cam.translateY(y)
+      cam.updateMatrixWorld()
     }
-    cam.layers.set(follow?2:0)
-    if(follow&&p.room.spec.exterior)cam.layers.set(0)
+    cam.layers.set(follow ? 2 : 0)
+    if (follow && p.room.spec.exterior) cam.layers.set(0)
     return cam
   }
-  sunlight(p:Plate){
-    if(!p.room.spec.sun||p.sunTarget&&p.sunJoined===p.room.context.length)return
-    const joined:Plate[]=[]
-    for(const context of p.room.context)for(const other of this.plates.values()){
-      if(other.room.id===context.id&&other.place.x===p.place.x+context.x&&other.place.z===p.place.z+context.z)joined.push(other)
-    }
-    if(p.sunTarget&&p.sunJoined===joined.length)return
-    p.sunJoined=joined.length
-    const cam=this.setupSun(p)
-    matrix(cam,p.sunMatrix)
+  sunlight(p: Plate) {
+    if (!p.room.spec.sun || (p.sunTarget && p.sunJoined === p.room.context.length)) return
+    const joined: Plate[] = []
+    for (const context of p.room.context)
+      for (const other of this.plates.values()) {
+        if (
+          other.room.id === context.id &&
+          other.place.x === p.place.x + context.x &&
+          other.place.z === p.place.z + context.z
+        )
+          joined.push(other)
+      }
+    if (p.sunTarget && p.sunJoined === joined.length) return
+    p.sunJoined = joined.length
+    const cam = this.setupSun(p)
+    matrix(cam, p.sunMatrix)
     // Exterior footprints are three times wider. The static map is drawn
     // only once, so even Phone gets enough texels for wire and canopy shadows.
-    const size=p.room.spec.exterior?Math.max(this.q.sun,1024):p.room.spec.zone==='store'?Math.max(this.q.sun,768):this.q.sun
-    const rt=p.sunTarget??=target(size,size,false,true)
+    const size = p.room.spec.exterior
+      ? Math.max(this.q.sun, 1024)
+      : p.room.spec.zone === 'store'
+        ? Math.max(this.q.sun, 768)
+        : this.q.sun
+    const rt = (p.sunTarget ??= target(size, size, false, true))
     this.gl.setRenderTarget(rt)
-    const auto=this.gl.autoClear
-    for(const plate of [p,...joined]){
-      const visible=plate.scene.visible
-      plate.scene.visible=true
-      plate.scene.overrideMaterial=basicDepth
-      this.gl.render(plate.scene,cam)
-      plate.scene.overrideMaterial=null
-      plate.scene.visible=visible
-      this.gl.autoClear=false
+    const auto = this.gl.autoClear
+    for (const plate of [p, ...joined]) {
+      const visible = plate.scene.visible
+      plate.scene.visible = true
+      plate.scene.overrideMaterial = basicDepth
+      this.gl.render(plate.scene, cam)
+      plate.scene.overrideMaterial = null
+      plate.scene.visible = visible
+      this.gl.autoClear = false
     }
-    this.gl.autoClear=auto
-    p.set({uSunMap:1,uSunDepth:rt.depthTexture})
+    this.gl.autoClear = auto
+    p.set({ uSunMap: 1, uSunDepth: rt.depthTexture })
   }
-  movingSun(p:Plate){
+  movingSun(p: Plate) {
     // Outdoors the second map is a more detailed patch of the fixed sun
     // shadow. Keep it in world space between steps. Indoors it still follows
     // floating toys and moving creatures every frame.
-    const size=p.room.spec.exterior?Math.max(this.q.torch,768):this.q.torch
-    if(this.motion.width!==size){
-      this.motion.setSize(size,size)
-      this.outdoorDepth=''
+    const size = p.room.spec.exterior ? Math.max(this.q.torch, 768) : this.q.torch
+    if (this.motion.width !== size) {
+      this.motion.setSize(size, size)
+      this.outdoorDepth = ''
     }
-    if(p.room.spec.exterior){
-      const id=p.sunTarget!.texture.uuid
-      if(this.outdoorDepth===id&&this.outdoorCenter.distanceToSquared(this.camera.position)<8.25)return
-      this.outdoorDepth=id
+    if (p.room.spec.exterior) {
+      const id = p.sunTarget!.texture.uuid
+      if (this.outdoorDepth === id && this.outdoorCenter.distanceToSquared(this.camera.position) < 8.25)
+        return
+      this.outdoorDepth = id
       this.outdoorCenter.copy(this.camera.position)
-    }else this.outdoorDepth=''
-    const cam=this.setupSun(p,true)
-    matrix(cam,this.motionVP)
-    this.scene.overrideMaterial=basicDepth
-    this.gl.setRenderTarget(this.motion);this.gl.render(this.scene,cam)
-    this.scene.overrideMaterial=null
+    } else this.outdoorDepth = ''
+    const cam = this.setupSun(p, true)
+    matrix(cam, this.motionVP)
+    this.scene.overrideMaterial = basicDepth
+    this.gl.setRenderTarget(this.motion)
+    this.gl.render(this.scene, cam)
+    this.scene.overrideMaterial = null
   }
-  torch(bounce:boolean){
-    const {camera:eye,torchCam:cam,torchRT:rt,scene,gl}=this
-    cam.position.copy(eye.position).add(new T.Vector3(.105,-.117,-.042).applyQuaternion(eye.quaternion))
+  torch(bounce: boolean) {
+    const { camera: eye, torchCam: cam, torchRT: rt, scene, gl } = this
+    cam.position.copy(eye.position).add(new T.Vector3(0.105, -0.117, -0.042).applyQuaternion(eye.quaternion))
     cam.quaternion.copy(eye.quaternion)
-    cam.rotateY(.025);cam.rotateX(.02);cam.layers.enable(2);cam.updateMatrixWorld()
-    matrix(cam,this.torchVP);this.torchInv.copy(this.torchVP).invert()
-    rsm.uniforms.branch.value=this.active?.data.sprig??null
-    scene.overrideMaterial=rsm
-    gl.setRenderTarget(rt);gl.render(scene,cam)
-    scene.overrideMaterial=null
-    if(this.q.bounce>0&&bounce){
-      this.gridOrigin.copy(cam.position).addScaledVector(cam.getWorldDirection(new T.Vector3()),3.46)
-      const uBlockCount=this.blockers.gather(this.plates.values(),this.gridOrigin,this.q.bounce)
-      this.gi.set({uBlockCount,uDepth:rt.depthTexture,uColor:rt.texture,uSamples:this.q.bounce})
-      this.gi.draw(gl,this.grid)
+    cam.rotateY(0.025)
+    cam.rotateX(0.02)
+    cam.layers.enable(2)
+    cam.updateMatrixWorld()
+    matrix(cam, this.torchVP)
+    this.torchInv.copy(this.torchVP).invert()
+    rsm.uniforms.branch.value = this.active?.data.sprig ?? null
+    scene.overrideMaterial = rsm
+    gl.setRenderTarget(rt)
+    gl.render(scene, cam)
+    scene.overrideMaterial = null
+    if (this.q.bounce > 0 && bounce) {
+      this.gridOrigin.copy(cam.position).addScaledVector(cam.getWorldDirection(new T.Vector3()), 3.46)
+      const uBlockCount = this.blockers.gather(this.plates.values(), this.gridOrigin, this.q.bounce)
+      this.gi.set({ uBlockCount, uDepth: rt.depthTexture, uColor: rt.texture, uSamples: this.q.bounce })
+      this.gi.draw(gl, this.grid)
     }
   }
-  capture(p:Plate){
-    if(!this.q.probes||p.secondCube)return
-    const again=!!p.cube
-    if(again&&(this.level<2||p.distance>.01||p.probe.distanceTo(this.camera.position)<6.5))return
-    const rt=new T.WebGLCubeRenderTarget(this.q.probes,{type:this.hdr?T.HalfFloatType:T.UnsignedByteType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
-    const cube=new T.CubeCamera(.09,32,rt)
+  capture(p: Plate) {
+    if (!this.q.probes || p.secondCube) return
+    const again = !!p.cube
+    if (again && (this.level < 2 || p.distance > 0.01 || p.probe.distanceTo(this.camera.position) < 6.5))
+      return
+    const rt = new T.WebGLCubeRenderTarget(this.q.probes, {
+      type: this.hdr ? T.HalfFloatType : T.UnsignedByteType,
+      generateMipmaps: true,
+      minFilter: T.LinearMipmapLinearFilter,
+    })
+    const cube = new T.CubeCamera(0.09, 32, rt)
     cube.position.copy(this.camera.position)
-    this.all({uPass:2,uFlash:0})
-    cube.update(this.gl,this.scene)
-    if(again){
-      p.secondCube=rt
+    this.all({ uPass: 2, uFlash: 0 })
+    cube.update(this.gl, this.scene)
+    if (again) {
+      p.secondCube = rt
       p.secondProbe.copy(cube.position)
-      p.set({uCube2:rt.texture,uSecond:1})
-    }else{
-      p.cube=rt
+      p.set({ uCube2: rt.texture, uSecond: 1 })
+    } else {
+      p.cube = rt
       p.probe.copy(cube.position)
-      p.set({uCube:rt.texture,uCubePower:1})
+      p.set({ uCube: rt.texture, uCubePower: 1 })
     }
-    this.all({uPass:0})
+    this.all({ uPass: 0 })
   }
-  reflect(height:number,destination:T.WebGLRenderTarget,vp:T.Matrix4){
-    const eye=this.camera,cam=this.mirrorCam
+  private colorPass() {
+    const { gl, scene, camera } = this
+    // A depth prepass helps in dense interiors at large sizes. The cost of
+    // resubmitting outdoor vegetation outweighs the fragments it rejects.
+    const dense =
+      this.active?.data.hasWet ||
+      this.active?.room.spec.zone === 'store' ||
+      this.active?.room.landmark !== undefined
+    if (!dense || this.active?.room.spec.exterior || this.width * this.height < 2_450_000) {
+      gl.render(scene, camera)
+      return
+    }
+    const mask = camera.layers.mask,
+      background = scene.background
+    camera.layers.set(0)
+    scene.overrideMaterial = shellDepth
+    gl.render(scene, camera)
+    camera.layers.mask = mask
+    scene.overrideMaterial = null
+    // A color background forces a depth clear even when autoClear is false.
+    scene.background = null
+    gl.autoClear = false
+    gl.render(scene, camera)
+    gl.autoClear = true
+    scene.background = background
+  }
+  reflect(height: number, destination: T.WebGLRenderTarget, vp: T.Matrix4) {
+    const eye = this.camera,
+      cam = this.mirrorCam
     cam.copy(eye)
-    cam.position.y=height*2-eye.position.y
-    const forward=eye.getWorldDirection(new T.Vector3())
-    forward.y*=-1
-    cam.up.set(0,1,0).applyQuaternion(eye.quaternion);cam.up.y*=-1
+    cam.layers.enable(3)
+    cam.position.y = height * 2 - eye.position.y
+    const forward = eye.getWorldDirection(new T.Vector3())
+    forward.y *= -1
+    cam.up.set(0, 1, 0).applyQuaternion(eye.quaternion)
+    cam.up.y *= -1
     cam.lookAt(forward.add(cam.position))
     cam.updateMatrixWorld()
-    matrix(cam,vp)
-    this.all({uPass:1,uMirror:null,uMirrorLine:height,uMirrorPower:0})
+    // Move the reflected camera's near plane to the water itself. This rejects
+    // everything under the floor before rasterization. The oblique projection
+    // changes clip depth only. Keep the normal frustum at grazing angles.
+    const basis = cam.matrixWorld.elements
+    const plane = this.waterPlane.set(basis[1], basis[5], basis[9], basis[13] - height - 0.003)
+    const corner = this.farCorner
+      .set(Math.sign(plane.x), Math.sign(plane.y), 1, 1)
+      .applyMatrix4(cam.projectionMatrixInverse)
+    const span = plane.dot(corner)
+    if (span > 0.045) {
+      plane.multiplyScalar(2 / span)
+      const projection = cam.projectionMatrix.elements
+      projection[2] = plane.x
+      projection[6] = plane.y
+      projection[10] = plane.z + 1
+      projection[14] = plane.w
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+    }
+    matrix(cam, vp)
+    this.all({ uPass: 1, uMirror: null, uMirrorLine: height, uMirrorPower: 0 })
     this.gl.setRenderTarget(destination)
-    this.gl.render(this.scene,cam)
+    this.gl.render(this.scene, cam)
   }
-  reflections(near:Plate[]){
-    const planes:{height:number,rt:T.WebGLRenderTarget,vp:T.Matrix4}[]=[]
-    for(const plate of near){
-      if(!plate.data.hasWet)continue
-      const height=plate.room.spec.water??0
-      if(this.camera.position.y<=height+.035||planes.some(p=>Math.abs(height-p.height)<.029))continue
-      if(planes.length===0)planes.push({height,rt:this.mirror,vp:this.mirrorVP})
-      else if(plate.distance<4&&this.level>=2){
-        if(!this.alternate){
-          const rt=this.alternate=target(this.mirror.width,this.mirror.height,this.hdr,true)
-          rt.texture.generateMipmaps=true;rt.texture.minFilter=T.LinearMipmapLinearFilter
+  reflections(near: Plate[]) {
+    const planes: { height: number; rt: T.WebGLRenderTarget; vp: T.Matrix4 }[] = []
+    for (const plate of near) {
+      if (!plate.data.hasWet) continue
+      const height = plate.room.spec.water ?? 0
+      if (this.camera.position.y <= height + 0.035 || planes.some((p) => Math.abs(height - p.height) < 0.029))
+        continue
+      if (planes.length === 0) planes.push({ height, rt: this.mirror, vp: this.mirrorVP })
+      else if (plate.distance < 4 && this.level >= 2) {
+        if (!this.alternate) {
+          const rt = (this.alternate = target(this.mirror.width, this.mirror.height, this.hdr, true))
+          rt.texture.generateMipmaps = true
+          rt.texture.minFilter = T.LinearMipmapLinearFilter
         }
-        planes.push({height,rt:this.alternate,vp:this.secondVP})
+        planes.push({ height, rt: this.alternate, vp: this.secondVP })
         break
       }
     }
-    if(!planes.length)return
-    for(const {height,rt,vp} of planes)this.reflect(height,rt,vp)
-    for(const p of this.plates.values()){
-      if(!p.scene.visible)continue
-      const line=p.room.spec.water??0
-      const plane=planes.find(k=>Math.abs(line-k.height)<.029)??planes[0]
-      const edge=plane===planes[0]?9:4
-      const strength=(1-smooth((p.distance-edge*.62)/(edge*.38)))*(1-smooth((Math.abs(plane.height-line)-.04)*4))
-      p.set({uPass:0,uMirror:plane.rt.texture,uMirrorMatrix:plane.vp,uMirrorLine:plane.height,uMirrorPower:strength})
+    if (!planes.length) return
+    for (const { height, rt, vp } of planes) this.reflect(height, rt, vp)
+    for (const p of this.plates.values()) {
+      if (!p.scene.visible) continue
+      const line = p.room.spec.water ?? 0
+      const plane = planes.find((k) => Math.abs(line - k.height) < 0.029) ?? planes[0]
+      const edge = plane === planes[0] ? 9 : 4
+      const strength =
+        (1 - smooth((p.distance - edge * 0.62) / (edge * 0.38))) *
+        (1 - smooth((Math.abs(plane.height - line) - 0.04) * 4))
+      p.set({
+        uPass: 0,
+        uMirror: plane.rt.texture,
+        uMirrorMatrix: plane.vp,
+        uMirrorLine: plane.height,
+        uMirrorPower: strength,
+      })
     }
   }
   // Weights depend on geometric distance, independent of which side of a
   // boundary contains the player's origin. Also used from the reflected eye.
-  neighborhood(){
-    const near:Plate[]=[]
-    let weight=0,fog=0
-    this.air.set(0,0,0)
-    const dir=this.camera.getWorldDirection(this.gaze)
-    for(const plate of this.plates.values()){
-      plate.update(this.camera,this.q,this.height)
-      const d=plate.distance
-      if(d<9)near.push(plate)
-      if(d<1.81){
-        const m=smooth(1.-d/1.81)
-        this.air.addScaledVector(plate.haze,m)
-        fog+=m*plate.room.spec.fog;weight+=m
+  neighborhood() {
+    const near: Plate[] = []
+    let weight = 0,
+      fog = 0
+    this.air.set(0, 0, 0)
+    const dir = this.camera.getWorldDirection(this.gaze)
+    for (const plate of this.plates.values()) {
+      plate.update(this.camera, this.q, this.height)
+      const d = plate.distance
+      if (d < 9) near.push(plate)
+      if (d < 1.81) {
+        const m = smooth(1 - d / 1.81)
+        this.air.addScaledVector(plate.haze, m)
+        fog += m * plate.room.spec.fog
+        weight += m
       }
-      if(plate.scene.visible&&plate.room.spec.sun&&d<9)this.sunlight(plate)
-      if(d>11&&(plate.cube||plate.sunTarget))plate.dropGPU()
+      if (plate.scene.visible && plate.room.spec.sun && d < 9) this.sunlight(plate)
+      if (d > 11 && (plate.cube || plate.sunTarget)) plate.dropGPU()
     }
-    const ahead=dir.multiplyScalar(2.1).add(this.camera.position)
-    const pick=(p:Plate)=>Math.max(0,p.distance-.45)+.0071*p.scene.position.distanceTo(ahead)
-    near.sort((a,b)=>pick(a)-pick(b))
-    this.air.divideScalar(Math.max(weight,.001))
-    ;(this.scene.background as T.Color).setRGB(this.air.x,this.air.y,this.air.z)
-    this.all({uViewFog:fog/Math.max(weight,.001),uViewHaze:this.air})
+    const ahead = dir.multiplyScalar(2.1).add(this.camera.position)
+    const pick = (p: Plate) => Math.max(0, p.distance - 0.45) + 0.0071 * p.scene.position.distanceTo(ahead)
+    near.sort((a, b) => pick(a) - pick(b))
+    this.air.divideScalar(Math.max(weight, 0.001))
+    ;(this.scene.background as T.Color).setRGB(this.air.x, this.air.y, this.air.z)
+    this.all({ uViewFog: fog / Math.max(weight, 0.001), uViewHaze: this.air })
     return near
   }
-  render(fx:RenderFX){
-    const p=this.active;if(!p)return
-    if(this.auto&&!this.skipAdaptive){
-      const scale=this.adaptive.scale
-      const level=this.adaptive.update(fx.dt,this.level)
-      if(level!==this.level||scale!==this.adaptive.scale){
-        this.level=level;this.refreshMaterials()
-        if(scale===this.adaptive.scale)for(const plate of [...this.plates.values(),...this.detached])plate.dropGPU()
+  render(fx: RenderFX) {
+    const p = this.active
+    if (!p) return
+    if (this.auto && !this.skipAdaptive) {
+      const scale = this.adaptive.scale
+      const level = this.adaptive.update(fx.dt, this.level)
+      if (level !== this.level || scale !== this.adaptive.scale) {
+        this.level = level
+        this.refreshMaterials()
+        if (scale === this.adaptive.scale)
+          for (const plate of [...this.plates.values(), ...this.detached]) plate.dropGPU()
         this.resize()
       }
     }
     this.frame++
-    const {gl,scene,camera,q}=this
+    const { gl, camera, q } = this
     gl.info.reset()
     camera.updateMatrixWorld()
-    this.dust.points.visible=false
-    const show=p.room.landmark===6
-    if(!show&&this.projector.texture)this.projector.clear()
-    const near=this.neighborhood()
-    const suns=near.filter(p=>p.sunTarget!==undefined)
-    const sun=suns[0],other=suns[1],shadow=!!sun&&(this.level>0||!!sun.room.spec.exterior)
-    if(shadow)this.movingSun(sun)
-    if(fx.torch)this.torch(fx.bounce)
-    this.all({uPass:0,uPlayback:this.projector.texture,uTime:fx.time,uLevel:this.level,uRange:q.distance,uFlash:0,uBounce:Number(fx.bounce),uFlicker:fx.flicker,
-      uTorchMatrix:this.torchVP,uTorchDepth:fx.torch?this.torchRT.depthTexture:null,uTorchOrigin:this.torchCam.position,uBounceGrid:fx.torch&&q.bounce?this.grid.texture:null,uGridOrigin:this.gridOrigin,uTorchGI:Number(q.bounce>0),
-      uMotionDepth:shadow?this.motion.depthTexture:null,uMotionMatrix:this.motionVP,uMotionMap:0,uMirrorPower:0})
-    for(const plate of this.plates.values())if(plate.room.landmark!==undefined)plate.set({uRange:q.distance*1.68})
-    if(shadow)for(const plate of suns)if(plate.sun.dot(sun.sun)>.995)plate.set({uMotionMap:plate.room.spec.exterior?2:1})
-    if(p.room.spec.exterior)p.set({uRange:164})
-    const probe=near.find(plate=>plate.distance<2.19&&(plate.data.hasWet||plate.room.spec.zone==='store')&&!plate.cube)
-    if(probe)this.capture(probe)
-    else if(p.data.hasWet||p.room.spec.zone==='store')this.capture(p)
-    this.all({uFlash:Number(fx.torch)})
-    if(q.mirror>0)this.reflections(near)
-    this.dust.illuminate(this,fx.time,fx.torch,sun)
+    this.dust.points.visible = false
+    const show = p.room.landmark === 6
+    if (!show && this.projector.texture) this.projector.clear()
+    const near = this.neighborhood()
+    const suns = near.filter((p) => p.sunTarget !== undefined)
+    const sun = suns[0],
+      other = suns[1],
+      shadow = !!sun && (this.level > 0 || !!sun.room.spec.exterior)
+    if (shadow) this.movingSun(sun)
+    if (fx.torch) this.torch(fx.bounce)
+    this.traces.update(fx.time, p.room.spec.exterior)
+    this.all({
+      uPass: 0,
+      uBreaker: this.breaker,
+      uWakes: this.traces.waves,
+      uPlayback: this.projector.texture,
+      uTime: fx.time,
+      uLevel: this.level,
+      uRange: q.distance,
+      uFlash: 0,
+      uBounce: Number(fx.bounce),
+      uFlicker: fx.flicker,
+      uTorchMatrix: this.torchVP,
+      uTorchDepth: fx.torch ? this.torchRT.depthTexture : null,
+      uTorchOrigin: this.torchCam.position,
+      uBounceGrid: fx.torch && q.bounce ? this.grid.texture : null,
+      uGridOrigin: this.gridOrigin,
+      uTorchGI: Number(q.bounce > 0),
+      uMotionDepth: shadow ? this.motion.depthTexture : null,
+      uMotionMatrix: this.motionVP,
+      uMotionMap: 0,
+      uMirrorPower: 0,
+    })
+    for (const plate of this.plates.values())
+      if (plate.room.landmark !== undefined) plate.set({ uRange: q.distance * 1.68 })
+    if (shadow)
+      for (const plate of suns)
+        if (plate.sun.dot(sun.sun) > 0.995) plate.set({ uMotionMap: plate.room.spec.exterior ? 2 : 1 })
+    if (p.room.spec.exterior) p.set({ uRange: 164 })
+    const probe = near.find(
+      (plate) =>
+        plate.distance < 2.19 && (plate.data.hasWet || plate.room.spec.zone === 'store') && !plate.cube,
+    )
+    if (probe) this.capture(probe)
+    else if (p.data.hasWet || p.room.spec.zone === 'store') this.capture(p)
+    this.all({ uFlash: Number(fx.torch) })
+    if (q.mirror > 0) this.reflections(near)
+    this.dust.illuminate(this, fx.time, fx.torch, sun)
     gl.setRenderTarget(this.optics.scene)
-    gl.render(scene,camera)
-    if(show)this.projector.advance(gl,this.optics.scene,fx.time,this.level<2)
-    const strength=(plate?:Plate)=>plate?plate.day.clone().multiplyScalar(1.-smooth((plate.distance-5.52)/3.48)):this.zero
-    this.optics.render(gl,camera,fx,{uHDR:this.display.ready,
-      uSunReach:p.room.spec.exterior?45:12,uHasSun:!!sun,uSunMap:sun?.sunTarget?.depthTexture??null,uSunVP:sun?.sunMatrix??p.sunMatrix,
-      uSun:sun?.sun??p.sun,uSunPower:strength(sun),uSunCenter:sun?.scene.position??this.zero,
-      uHasSun2:!!other,uSunMap2:other?.sunTarget?.depthTexture??null,uSunVP2:other?.sunMatrix??p.sunMatrix,
-      uSun2:other?.sun??p.sun,uSunPower2:strength(other),uSunCenter2:other?.scene.position??this.zero,
-      uFlash:Number(fx.torch),uTorchMap:fx.torch?this.torchRT.depthTexture:null,uTorchVP:this.torchVP,uAO:q.ao,uSteps:q.volume})
-    if(this.display.ready)this.display.present()
+    this.colorPass()
+    if (show) this.projector.advance(gl, this.optics.scene, fx.time, this.level < 2)
+    const strength = (plate?: Plate) =>
+      plate ? plate.day.clone().multiplyScalar(1 - smooth((plate.distance - 5.52) / 3.48)) : this.zero
+    this.optics.render(gl, camera, fx, {
+      uHDR: this.display.ready,
+      uSunReach: p.room.spec.exterior ? 45 : 12,
+      uHasSun: !!sun,
+      uSunMap: sun?.sunTarget?.depthTexture ?? null,
+      uSunVP: sun?.sunMatrix ?? p.sunMatrix,
+      uSun: sun?.sun ?? p.sun,
+      uSunPower: strength(sun),
+      uSunCenter: sun?.scene.position ?? this.zero,
+      uHasSun2: !!other,
+      uSunMap2: other?.sunTarget?.depthTexture ?? null,
+      uSunVP2: other?.sunMatrix ?? p.sunMatrix,
+      uSun2: other?.sun ?? p.sun,
+      uSunPower2: strength(other),
+      uSunCenter2: other?.scene.position ?? this.zero,
+      uFlash: Number(fx.torch),
+      uTorchMap: fx.torch ? this.torchRT.depthTexture : null,
+      uTorchVP: this.torchVP,
+      uAO: q.ao,
+      uSteps: q.volume,
+    })
+    if (this.display.ready) this.display.present()
   }
-  dispose(){
-    this.surfaceRevision++;window.clearTimeout(this.surfaceJob)
+  dispose() {
+    this.surfaceRevision++
+    window.clearTimeout(this.surfaceJob)
     this.clear()
-    for(const plate of this.detached)this.release(plate)
-    for(const value of this.cache.values())void value.then(d=>d.dispose())
+    for (const plate of this.detached) this.release(plate)
+    for (const value of this.cache.values())
+      void value.then(
+        (d) => d.dispose(),
+        () => {},
+      )
     this.cache.clear()
-    for(const rt of [this.grid,this.mirror,this.torchRT,this.motion])rt.dispose()
+    for (const rt of [this.grid, this.mirror, this.torchRT, this.motion]) rt.dispose()
     this.alternate?.dispose()
-    this.maps?.normal.dispose();this.maps?.albedo.dispose();this.maps?.signs.tex.dispose()
-    this.display.stop();this.dust.dispose();this.projector.dispose();this.optics.dispose();this.gi.dispose();this.gl.dispose()
+    this.preparedStore?.assets.dispose()
+    this.maps?.normal.dispose()
+    this.maps?.albedo.dispose()
+    this.signs?.tex.dispose()
+    basicDepth.dispose()
+    shellDepth.dispose()
+    rsm.dispose()
+    shadowMaterial.dispose()
+    this.display.stop()
+    this.traces.dispose()
+    this.dust.dispose()
+    this.projector.dispose()
+    this.optics.dispose()
+    this.gi.dispose()
+    this.gl.dispose()
   }
 }

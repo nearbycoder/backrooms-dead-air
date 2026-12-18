@@ -1,0 +1,64 @@
+import { createHash } from 'node:crypto'
+import { layout, PROBE_X, PROBE_Y, type Room } from '../../src/world/room'
+import { linear, mul, type V } from '../../src/world/math'
+import { builders, buildDestination } from '../../src/world/outside/catalog'
+import { generate } from '../../src/world/catalog'
+import fs from 'node:fs'
+const source = fs.readFileSync('tools/bake/tracer.cpp')
+const format = (v: V) => v.map((x) => +x.toFixed(6)).join(' ')
+// The same transport description identifies each bake when checking the release.
+export function exportScene(id: string) {
+  const r: Room = Object.hasOwn(builders, id) ? buildDestination(id) : generate(id)
+  const { width, height, rects } = layout(r)
+  const atlas = new Map(rects.map((d) => [d.f, d]))
+  const opaque = r.rects.filter((f) => f.trace || f.map)
+  // Joined rooms share geometry during transport, but only write to their
+  // own charts. A vehicle in the yard can block sun inside the old pool.
+  const lights = [...r.lamps]
+  for (const side of r.context) {
+    const other = generate(side.id)
+    const translated = (p: V): V => [p[0] + 24 * side.x, p[1], p[2] + 24 * side.z]
+    for (const q of other.rects) if (q.trace) opaque.push({ ...q, p: translated(q.p) })
+    for (const lamp of other.lamps) lights.push({ ...lamp, p: translated(lamp.p) })
+  }
+  const { sky, sun, daylight, glass } = r.spec
+  // A 72 m exterior uses the same 16x6x16 probe grid as an interior.
+  // Uniformly scaling all positions and area emitters preserves solid angles.
+  const scale = r.spec.exterior ? 1 / 3 : 1
+  const coord = (p: V) => format(mul(p, scale))
+  const data =
+    [
+      [
+        width,
+        height,
+        PROBE_X,
+        PROBE_Y,
+        r.h * scale,
+        format(sky ?? [0.085, 0.078, 0.055]),
+        format(sun ?? [0, 1, 0]),
+        format(daylight ?? [0, 0, 0]),
+        ...(glass ?? [0, 0, 0, 0]),
+        opaque.length,
+        lights.length,
+      ].join(' '),
+      ...opaque.map((f) => {
+        const uv = atlas.get(f)
+        return [
+          coord(f.p),
+          coord(f.u),
+          coord(f.v),
+          format(linear(f.m.color)),
+          +f.trace,
+          uv?.x ?? 0,
+          uv?.y ?? 0,
+          uv?.w ?? 0,
+          uv?.h ?? 0,
+        ].join(' ')
+      }),
+      ...lights.map((l) =>
+        [coord(l.p), coord(l.u), coord(l.v), format(mul(linear(l.color), l.power))].join(' '),
+      ),
+    ].join('\n') + '\n'
+  const sha = createHash('sha256').update(data).update(source).digest('hex').slice(0, 12)
+  return { data, width, height, sha }
+}

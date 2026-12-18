@@ -1,10 +1,10 @@
 import * as T from 'three'
-import {random} from '../world/math'
-import type {Engine} from './renderer'
-import type {Plate} from './plate'
-import {uniforms} from './optics'
-const count=3808
-const vertexShader=`
+import { random } from '../world/math'
+import type { Engine } from './renderer'
+import type { Plate } from './plate'
+import { uniforms } from './optics'
+const count = 3808
+const vertexShader = `
 uniform mat4 shaftVP;
 uniform mat4 beamVP;
 uniform sampler2D shaftDepth;
@@ -60,42 +60,73 @@ void main(){
     float fade=(1.-smoothstep(3.6,6.93,length(v)))*(1.-smoothstep(2.7,3.991,abs(v.y)));
     scatter=light*fade*smoothstep(.048,.44,clip.w)*(.062+.18*position.y)*(.81+.19*sin(t*7.));
 }`
-const fragmentShader=`
+const fragmentShader = `
 in vec3 scatter;out vec4 color;
 void main(){
   vec2 q=gl_PointCoord-.5;
   color=vec4(scatter*exp(-dot(q,q)*11.21),1.);
 }`
-export class Dust{
-  points:T.Points<T.BufferGeometry,T.ShaderMaterial>
-  constructor(){
-    const g=new T.BufferGeometry(),rng=random(1987)
-    const vertices=Float32Array.from({length:count*3},()=>rng())
-    g.setAttribute('position',new T.BufferAttribute(vertices,3))
-    const mat=new T.ShaderMaterial({glslVersion:T.GLSL3,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-      uniforms:uniforms({beamVP:null,beamDepth:null,shaftDepth:null,shaftVP:null,day:false,flash:false,
-        center:new T.Vector3(),snow:false,reach:12,time:0,scale:1,solar:new T.Vector3()}),vertexShader,fragmentShader})
-    this.points=new T.Points(g,mat)
-    this.points.layers.set(1);this.points.visible=false;this.points.frustumCulled=false
-    this.points.renderOrder=5
+export class Dust {
+  points: T.Points<T.BufferGeometry, T.ShaderMaterial>
+  constructor() {
+    const g = new T.BufferGeometry(),
+      rng = random(1987)
+    const vertices = Float32Array.from({ length: count * 3 }, () => rng())
+    g.setAttribute('position', new T.BufferAttribute(vertices, 3))
+    const mat = new T.ShaderMaterial({
+      glslVersion: T.GLSL3,
+      transparent: true,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+      uniforms: uniforms({
+        beamVP: null,
+        beamDepth: null,
+        shaftDepth: null,
+        shaftVP: null,
+        day: false,
+        flash: false,
+        center: new T.Vector3(),
+        snow: false,
+        reach: 12,
+        time: 0,
+        scale: 1,
+        solar: new T.Vector3(),
+      }),
+      vertexShader,
+      fragmentShader,
+    })
+    this.points = new T.Points(g, mat)
+    this.points.layers.set(1)
+    this.points.visible = false
+    this.points.frustumCulled = false
+    this.points.renderOrder = 5
   }
-  illuminate(g:Engine,time:number,flash:boolean,sun?:Plate){
-    const snow=sun?.room.spec.exterior==='last-train'
-    if(g.level<1&&!snow||!flash&&!sun)return
-    const pts=this.points,u=pts.material.uniforms
-    pts.geometry.setDrawRange(0,Math.round(count*(snow?[.22,.43,.64,.88,1,1]:[0,.21,.45,.61,.87,1])[g.level]))
-    u.reach.value=sun?.room.spec.exterior?43:12
-    u.snow.value=snow
-    u.time.value=time
-    u.flash.value=flash;u.day.value=!!sun
-    u.scale.value=Math.min(g.height/910,2.1)
-    u.beamVP.value=g.torchVP;u.beamDepth.value=flash?g.torchRT.depthTexture:null
-    u.shaftVP.value=sun?.sunMatrix??g.torchVP;u.shaftDepth.value=sun?.sunTarget?.depthTexture??null
-    u.solar.value=sun?.day??g.zero
-    u.center.value=sun?.scene.position??g.zero
-    pts.visible=true
+  illuminate(g: Engine, time: number, flash: boolean, sun?: Plate) {
+    const snow = sun?.room.spec.exterior === 'last-train'
+    if ((g.level < 1 && !snow) || (!flash && !sun)) return
+    const pts = this.points,
+      u = pts.material.uniforms
+    pts.geometry.setDrawRange(
+      0,
+      Math.round(count * (snow ? [0.22, 0.43, 0.64, 0.88, 1, 1] : [0, 0.21, 0.45, 0.61, 0.87, 1])[g.level]),
+    )
+    u.reach.value = sun?.room.spec.exterior ? 43 : 12
+    u.snow.value = snow
+    u.time.value = time
+    u.flash.value = flash
+    u.day.value = !!sun
+    u.scale.value = Math.min(g.height / 910, 2.1)
+    u.beamVP.value = g.torchVP
+    u.beamDepth.value = flash ? g.torchRT.depthTexture : null
+    u.shaftVP.value = sun?.sunMatrix ?? g.torchVP
+    u.shaftDepth.value = sun?.sunTarget?.depthTexture ?? null
+    u.solar.value = sun?.day ?? g.zero
+    u.center.value = sun?.scene.position ?? g.zero
+    pts.visible = true
   }
-  dispose(){
-    this.points.geometry.dispose();this.points.material.dispose();this.points.removeFromParent()
+  dispose() {
+    this.points.geometry.dispose()
+    this.points.material.dispose()
+    this.points.removeFromParent()
   }
 }
