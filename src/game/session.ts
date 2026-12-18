@@ -276,7 +276,7 @@ export class Session {
       this.ui('fullscreen')
       return
     }
-    if (this.crossings.trip || this.exploration.shifting || this.hunt.hunter?.mode === 'caught') return
+    if (this.exploration.shifting || this.hunt.hunter?.mode === 'caught') return
     if (a === 'torch') {
       this.player.torch = !this.player.torch
       this.sound.click()
@@ -319,10 +319,6 @@ export class Session {
       this.hunt.tick(dt)
       return
     }
-    if (this.crossings.trip) {
-      this.crossings.transit(dt)
-      return
-    }
     if (this.exploration.shifting) {
       this.exploration.transit(dt)
       return
@@ -336,7 +332,7 @@ export class Session {
     p.move(dt, input, this.world, this.footfall, this.stream.ready)
     if (!this.fallen) this.stockroom.tick(dt)
     if (this.fallen) {
-      if (this.crossings.check(beforeX, beforeZ)) return
+      this.crossings.check(beforeX, beforeZ)
       this.stream.update(p.x, p.z)
       if (this.stream.blocked) {
         this.stream.waiting += dt

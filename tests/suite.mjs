@@ -16,6 +16,7 @@ const cases = [
   'doors',
   'wakes',
   'incidents',
+  'sills',
   'portals',
   ['portals', { FAIL: '1', LEVEL: '0' }],
   'audio',

@@ -31,6 +31,7 @@ node tests/graphics.mjs
 node tests/lighting.mjs
 node tests/doors.mjs
 node tests/portals.mjs
+node tests/sills.mjs
 node tests/wakes.mjs
 node tests/incidents.mjs
 node tests/encounters.mjs

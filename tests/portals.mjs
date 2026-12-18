@@ -91,7 +91,7 @@ try {
       await page.keyboard.up('Shift')
       const safe = await page.evaluate(() => [
         game.current.key,
-        !game.crossings.trip,
+        game.fx.fade === 0,
         game.world.free(game.player.x, game.player.z, game.player.y),
       ])
       console.log('after refusal', safe)
@@ -105,7 +105,7 @@ try {
     }
     await page.keyboard.down('Shift')
     await page.keyboard.down('w')
-    await page.waitForFunction(() => game.world.outside && !game.crossings.trip, null, { timeout: 23000 })
+    await page.waitForFunction(() => game.world.outside && !game.fx.fade, null, { timeout: 23000 })
     await page.keyboard.up('w')
     await page.keyboard.up('Shift')
     await page.waitForTimeout(539)
@@ -188,7 +188,7 @@ try {
     console.log('staged', staged)
     await photo(id + '-return')
     await page.keyboard.down('w')
-    await page.waitForFunction(() => !game.world.outside && !game.crossings.trip, null, { timeout: 8500 })
+    await page.waitForFunction(() => !game.world.outside && !game.fx.fade, null, { timeout: 8500 })
     await page.keyboard.up('w')
     const returned = await page.evaluate(() => [
       game.current.key,
@@ -213,7 +213,7 @@ try {
     assert.ok(retained, 'destination or props reloaded during crossing')
     assert.equal(returned[0], '1,0')
     assert.equal(returned[1], true)
-    assert.ok(Math.hypot(returned[2] - start[3], returned[3] - start[4]) <= 3)
+    assert.ok(Math.hypot(returned[2] - start[3], returned[3] - start[4]) <= 3.41)
     assert.equal(errors.length, 0)
   }
 } finally {

@@ -94,11 +94,19 @@ export function faces(d: Passage | undefined, x: number, z: number) {
 export function relative(door: Spot, x: number, z: number) {
   return turn(x - door.x, z - door.z, -door.a)
 }
+// The two metal saddles meet just ahead of the backing wall. Use exactly
+// the same transform for the eye that sees through it and for a walking body.
+export const sill = 0.215
+export function throughDoor(from: Spot, to: Spot, x: number, z: number) {
+  const [side, depth] = relative(from, x, z)
+  const [dx, dz] = turn(-side, 2 * sill - depth, to.a)
+  return { x: to.x + dx, z: to.z + dz, angle: to.a + Math.PI - from.a }
+}
 export function crossPlane(door: Spot, fromX: number, fromZ: number, x: number, z: number, y: number) {
   const [u, start] = relative(door, fromX, fromZ),
     [v, end] = relative(door, x, z)
   const distance = start - end
-  if (y > 0.26 || distance < 0.0001 || start < -0.07 || end > 0.293) return false
-  const t = Math.min(1, Math.max(0, (start - 0.293) / distance))
+  if (y > 0.26 || distance < 0.0001 || start < -0.07 || end > sill) return false
+  const t = Math.min(1, Math.max(0, (start - sill) / distance))
   return Math.abs(u + (v - u) * t) < width * 0.5 - 0.108
 }

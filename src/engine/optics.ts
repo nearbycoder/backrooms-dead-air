@@ -141,6 +141,33 @@ export class Optics {
     uHasSun: false,
     uPixel: new T.Vector2(),
   })
+  passage = new FullPass('#define DOOR_PASS\n' + image, {
+    uScene: null,
+    uDepth: null,
+    uInvVP: new T.Matrix4(),
+    uInvP: new T.Matrix4(),
+    uCamera: null,
+    uSunMap: null,
+    uSunVP: null,
+    uSun: null,
+    uSunPower: null,
+    uSunCenter: null,
+    uSunReach: 12,
+    uHasSun: false,
+    uHasSun2: false,
+    uSunMap2: null,
+    uSunVP2: new T.Matrix4(),
+    uSun2: new T.Vector3(),
+    uSunPower2: new T.Vector3(),
+    uSunCenter2: new T.Vector3(),
+    uTorchMap: null,
+    uTorchVP: null,
+    uFlash: 0,
+    uTime: 0,
+    uPixel: new T.Vector2(),
+    uAO: 0,
+    uSteps: 0,
+  })
   indirect: T.WebGLRenderTarget
   private lighting = new FullPass('#define LIGHT_PASS\n' + image, {})
   private reconstruct = new FullPass('#define RECONSTRUCT\n' + image, {})
@@ -211,7 +238,15 @@ export class Optics {
     } else this.final.draw(gl, destination)
   }
   dispose() {
-    for (const pass of [this.down, this.blur, this.adapt, this.final, this.lighting, this.reconstruct])
+    for (const pass of [
+      this.down,
+      this.blur,
+      this.adapt,
+      this.final,
+      this.passage,
+      this.lighting,
+      this.reconstruct,
+    ])
       pass.dispose()
     for (const rt of [this.scene, this.bloom, this.temp, this.indirect, ...this.adaptation]) rt.dispose()
   }

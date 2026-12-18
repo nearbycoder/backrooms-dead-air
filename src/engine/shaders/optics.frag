@@ -16,6 +16,9 @@ uniform vec3 uSun2;
 uniform vec3 uSunPower2;
 uniform vec3 uSunCenter2;
 uniform mat4 uInvVP;
+#ifdef DOOR_PASS
+uniform mat4 uInvP;
+#endif
 uniform mat4 uSunVP;
 uniform mat4 uTorchVP;
 uniform vec3 uCamera;
@@ -38,7 +41,12 @@ uniform vec2 uPixel;
 float hash(vec2 uv){return fract(52.982*fract(dot(uv,vec2(.06711056,.00583715))));}
 float zAt(vec2 uv){
     float z=texture(uDepth,uv).x;
+#ifdef DOOR_PASS
+    vec4 eye=uInvP*vec4(uv*2.-1.,z*2.-1.,1.);
+    return -eye.z/eye.w;
+#else
     return uNear*uFar/(uFar-z*(uFar-uNear));
+#endif
 }
 #ifndef RECONSTRUCT
 float obscurance(vec2 uv,float z,float rng){
@@ -105,6 +113,14 @@ void main(){
     float rnd=hash(gl_FragCoord.xy+vec2(floor(uTime*48.),0));
     float ao=obscurance(uv,zAt(uv),hash(gl_FragCoord.xy));
     outColor=vec4(scatter(uv,rnd),ao);
+}
+#elif defined(DOOR_PASS)
+// The far side needs its own depth, sunlight and torch map. Combine those
+// before compositing the doorway. Exposure and the lens still run only once.
+void main(){
+    float rnd=hash(gl_FragCoord.xy+vec2(floor(uTime*48.),0));
+    float ao=obscurance(vUv,zAt(vUv),hash(gl_FragCoord.xy));
+    outColor=vec4(texture(uScene,vUv).rgb*ao+scatter(vUv,rnd),1.);
 }
 #else
 #ifdef RECONSTRUCT

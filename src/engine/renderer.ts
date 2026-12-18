@@ -311,6 +311,12 @@ export class Engine {
     if (small !== this.wantsCompact) this.refreshMaterials()
     return plate
   }
+  detach(plate: Plate) {
+    if (this.active === plate) this.active = undefined
+    this.plates.delete(plate.place.key)
+    plate.scene.removeFromParent()
+    this.detached.add(plate)
+  }
   release(plate: Plate) {
     if (this.detached.delete(plate)) plate.dispose()
   }
@@ -459,8 +465,14 @@ export class Engine {
     this.gl.render(this.scene, cam)
     this.scene.overrideMaterial = null
   }
-  torch(bounce: boolean) {
-    const { camera: eye, torchCam: cam, torchRT: rt, scene, gl } = this
+  torch(
+    bounce: boolean,
+    eye = this.camera,
+    scene = this.scene,
+    source = this.active,
+    plates: Iterable<Plate> = this.plates.values(),
+  ) {
+    const { torchCam: cam, torchRT: rt, gl } = this
     cam.position.copy(eye.position).add(new T.Vector3(0.105, -0.117, -0.042).applyQuaternion(eye.quaternion))
     cam.quaternion.copy(eye.quaternion)
     cam.rotateY(0.025)
@@ -469,14 +481,14 @@ export class Engine {
     cam.updateMatrixWorld()
     matrix(cam, this.torchVP)
     this.torchInv.copy(this.torchVP).invert()
-    rsm.uniforms.branch.value = this.active?.data.sprig ?? null
+    rsm.uniforms.branch.value = source?.data.sprig ?? null
     scene.overrideMaterial = rsm
     gl.setRenderTarget(rt)
     gl.render(scene, cam)
     scene.overrideMaterial = null
     if (this.q.bounce > 0 && bounce) {
       this.gridOrigin.copy(cam.position).addScaledVector(cam.getWorldDirection(new T.Vector3()), 3.46)
-      const uBlockCount = this.blockers.gather(this.plates.values(), this.gridOrigin, this.q.bounce)
+      const uBlockCount = this.blockers.gather(plates, this.gridOrigin, this.q.bounce)
       this.gi.set({ uBlockCount, uDepth: rt.depthTexture, uColor: rt.texture, uSamples: this.q.bounce })
       this.gi.draw(gl, this.grid)
     }
