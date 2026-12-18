@@ -7,7 +7,7 @@ import type { Session } from './session'
 import { type Section } from '../world/atlas'
 import { type V, clamp, smooth, hash } from '../world/math'
 import { type Spot } from '../world/room'
-import { beside, direction, findDoor, findSignal, findReel, pairLift, records, type Target } from './records'
+import { direction, findDoor, findSignal, findReel, pairLift, records, type Target } from './records'
 import { Decorations, marker } from '../engine/objects'
 import { $ } from '../ui/config'
 type Mark = { p: V; n: V }
@@ -33,7 +33,7 @@ export class Exploration {
   lastHint = 0
   active?: Target
   ending?: LastReturn
-  shifting?: { t: number; dest?: Target; loading: boolean; done: boolean }
+  shifting?: { t: number; loading: boolean; done: boolean }
   constructor(public g: Session) {}
   clear() {
     this.ending?.dispose()
@@ -209,7 +209,7 @@ export class Exploration {
       if (!g.reels.has(zone)) for (const pos of s.reels) test('reel', pos)
       if (!g.tapes.has(zone)) for (const pos of s.tapes) test('tape', pos)
       for (const pos of s.phones) test('phone', pos)
-      for (const pos of s.lifts) test('lift', pos)
+      if (!g.lift.active) for (const pos of s.lifts) test('lift', pos)
     }
     return result
   }
@@ -234,6 +234,7 @@ export class Exploration {
     }
     const spot = this.nearby()
     if (!spot) {
+      if (g.lift.active) return g.lift.hint()
       g.message(
         g.controls.touch
           ? 'Get closer, or tap the signal button to find a tape.'
@@ -313,6 +314,7 @@ export class Exploration {
     if (spot.kind === 'phone') {
       g.sound.click()
       if (g.tapes.size === 8) {
+        g.lift.clear()
         g.incidents.interrupt()
         g.crossings.close()
         this.shifting = { t: 0, loading: false, done: false }
@@ -333,13 +335,7 @@ export class Exploration {
         g.message('The call button is dead.')
         return
       }
-      g.incidents.interrupt()
-      g.crossings.close()
-      this.shifting = { t: 0, dest, loading: false, done: false }
-      g.sound.one('sine', 866, 863, 0.091, 0.933)
-      g.sound.one('noise', 151, 317, 0.183, 1.77, 0, 0.04, 1.7, 0.24)
-      g.caption('The doors close from the wrong side.')
-      g.message('Going down.', 2.1)
+      g.lift.call(spot, dest)
     }
   }
   narrate(id: string, text: string) {
@@ -356,59 +352,22 @@ export class Exploration {
     if (!f.done) g.fx.fade = smooth(f.t / 0.71)
     $('usePrompt').hidden = true
     if (f.t < 0.75) return
-    if (!f.dest) {
-      if (!f.loading) {
-        f.loading = true
-        g.hunt.end()
-        const epoch = g.epoch
-        void g.stream
-          .shop()
-          .then(() => {
-            if (g.epoch !== epoch) return
-            f.done = true
-            this.ending = new LastReturn(g)
-          })
-          .catch((err) => {
-            if (g.epoch === epoch) g.fail(err)
-          })
-      }
-      this.ending?.update(dt)
-      return
-    }
     if (!f.loading) {
       f.loading = true
+      g.hunt.end()
       const epoch = g.epoch
-      const goal = f.dest.point,
-        p = beside(goal)
       void g.stream
-        .enter(p.x, p.z)
+        .shop()
         .then(() => {
           if (g.epoch !== epoch) return
-          g.player.x = p.x
-          g.player.z = p.z
-          g.player.y = p.y
-          g.player.rise = p.y
-          g.player.vx = g.player.vz = 0
-          g.player.yaw = goal.a + Math.PI
-          g.player.pitch = 0
-          g.player.apply(g.engine.camera, g.time, g.prefs)
-          this.active = undefined
-          g.onLift()
           f.done = true
-          f.t = 0.756
-          this.scan()
+          this.ending = new LastReturn(g)
         })
-        .catch((e) => {
-          if (g.epoch === epoch) g.fail(e)
+        .catch((err) => {
+          if (g.epoch === epoch) g.fail(err)
         })
     }
-    if (f.done) {
-      g.fx.fade = 1 - smooth((f.t - 0.78) / 0.62)
-      if (f.t > 1.43) {
-        this.shifting = undefined
-        g.message(g.current.room.spec.name, 4)
-      }
-    }
+    this.ending?.update(dt)
   }
   tick() {
     const g = this.g

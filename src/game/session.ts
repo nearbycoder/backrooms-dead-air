@@ -13,6 +13,7 @@ import { Stream } from './stream'
 import { Sound } from './audio'
 import { $, type Preferences, stamp, saveSettings } from '../ui/config'
 import { clamp } from '../world/math'
+import { Lift } from './lift'
 import { Stockroom } from './stockroom'
 import { SIZE } from '../world/room'
 import type { Section } from '../world/atlas'
@@ -23,6 +24,7 @@ export class Session {
   exploration = new Exploration(this)
   hunt = new Hunt(this)
   crossings = new Crossings(this)
+  lift = new Lift(this)
   won = false
   engine: Engine
   stream: Stream
@@ -246,6 +248,7 @@ export class Session {
     this.controls.stop()
     this.sound.setMode('silence')
     this.incidents.clear()
+    this.lift.clear()
     this.crossings.clear()
     this.hunt.end()
     this.exploration.clear()
@@ -294,10 +297,8 @@ export class Session {
   }
   interact(a: 'use' | 'signal' | 'chalk') {
     if (a === 'use' && !this.fallen && this.stockroom.use()) return
+    if (this.world.car) return this.lift.hint()
     this.exploration.use(a)
-  }
-  onLift() {
-    this.hunt.evade()
   }
   finish(won: boolean) {
     forgetRun()
@@ -331,8 +332,9 @@ export class Session {
     this.stream.blocked = undefined
     p.move(dt, input, this.world, this.footfall, this.stream.ready)
     if (!this.fallen) this.stockroom.tick(dt)
-    if (this.fallen) {
-      this.crossings.check(beforeX, beforeZ)
+    if (this.lift.active) this.lift.tick(dt)
+    if (this.fallen && !this.world.car) {
+      if (!this.lift.active) this.crossings.check(beforeX, beforeZ)
       this.stream.update(p.x, p.z)
       if (this.stream.blocked) {
         this.stream.waiting += dt
@@ -383,9 +385,10 @@ export class Session {
       $('breathe').firstElementChild!.setAttribute('style', 'width:' + (1 - p.fatigue) * 100 + '%')
   }
   simulate(dt: number, _s: Section) {
-    this.exploration.tick()
     this.pips = Math.max(0, this.pips - dt)
     this.fx.glitch = this.prefs.flashes ? this.pips * 0.336 : 0
+    if (this.world.car) return
+    this.exploration.tick()
     if (this.fallen) {
       if (!this.world.outside && !this.stream.blocked) this.hunt.tick(dt)
       this.incidents.tick(dt)
@@ -399,6 +402,7 @@ export class Session {
   draw() {
     this.fx.time = this.time
     this.crossings.view?.render(this.fx)
+    if (this.lift.view?.pane.visible) this.lift.view.render(this.fx)
     this.engine.render(this.fx)
   }
   loop = (t: number) => {

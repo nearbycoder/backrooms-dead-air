@@ -1,3 +1,4 @@
+import { CAR } from '../world/lift'
 import { landmarkAt } from '../world/sites'
 import type { Decorations } from '../engine/objects'
 import type { Plate } from '../engine/plate'
@@ -22,7 +23,7 @@ export class Stream {
   waiting = 0
   // Check the actual collision-resolved destination before crediting a stride.
   ready = (x: number, z: number) => {
-    if (this.physics.inStore || this.physics.outside) return true
+    if (this.physics.inStore || this.physics.outside || this.physics.car) return true
     const k = key(cell(x), cell(z))
     if (this.engine.plates.has(k)) return true
     this.blocked = k
@@ -66,13 +67,14 @@ export class Stream {
     this.physics.entrance = undefined
     this.fetchingHall = false
     this.engine.clear()
-    this.physics.outside = undefined
+    this.physics.outside = this.physics.car = undefined
   }
   arrive(plate: Plate, away: boolean, staged?: Map<Plate, Decorations>) {
     this.reset()
     this.physics.inStore = false
     const section = plate.place as Section
     if (away) this.physics.outside = section
+    if (section.room.id === CAR) this.physics.car = section
     for (const part of staged?.keys() ?? [plate]) {
       this.wanted.add(part.place.key)
       this.engine.attach(part)
@@ -180,7 +182,7 @@ export class Stream {
     return promise
   }
   update(x: number, z: number) {
-    if (this.physics.inStore || this.physics.outside) return
+    if (this.physics.inStore || this.physics.outside || this.physics.car) return
     const sx = cell(x),
       sz = cell(z)
     const curr = key(sx, sz)

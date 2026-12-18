@@ -42,7 +42,7 @@ export function acoustics(p: Listener, world: Physics, here: Section) {
   const neighbor = { water: 0, machines: 0, hum: 0, pan: 0 }
   const ax = here.x,
     az = here.z
-  if (!world.inStore) {
+  if (!world.inStore && !world.car) {
     let max = 0
     for (const [dx, dz] of [
       [1, 0],

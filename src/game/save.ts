@@ -69,6 +69,7 @@ export type Save = ReturnType<typeof snapshot>
 
 export function saveRun(g: Session) {
   g.archive.flush()
+  if (g.world.car && g.live && !g.gameOver) return !!readRun()
   if (!g.live || !g.fallen || g.gameOver || g.exploration.shifting) return false
   if (g.hunt.hunter?.mode === 'caught') {
     forgetRun()

@@ -84,13 +84,16 @@ export class Physics {
   inStore = true
   entrance?: { shop: Section; hall: Section }
   outside?: Section
+  car?: Section
   constructor(public atlas: Atlas) {}
   section(x: number, z: number) {
+    if (this.car) return this.car
     if (this.outside) return this.outside
     if (this.inStore && this.entrance) return z >= 12 ? this.entrance.shop : this.entrance.hall
     return this.inStore ? this.atlas.store : this.atlas.at(cell(x), cell(z))
   }
   around(x: number, z: number, pad: number) {
+    if (this.car) return [this.car]
     if (this.outside) return [this.outside]
     if (this.inStore && this.entrance) {
       const { shop, hall } = this.entrance

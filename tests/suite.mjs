@@ -9,6 +9,7 @@ const cases = [
   'site',
   'smoke',
   'stockroom',
+  'lift',
   'first-run',
   'mobile',
   'graphics',

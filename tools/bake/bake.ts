@@ -16,7 +16,7 @@ execFileSync(
 const spp = Number(process.env.SPP ?? 768),
   bounces = Number(process.env.BOUNCES ?? 5)
 const selected = process.argv.slice(2)
-const queue = selected.length ? selected : [...catalog, ...Object.keys(builders)]
+const queue = selected.length ? selected : [...catalog,'service-car', ...Object.keys(builders)]
 const manifest = 'public/light/index.json'
 const times: Record<string, { samples: number; bounces: number; sha: string }> = fs.existsSync(
   'public/light/index.json',

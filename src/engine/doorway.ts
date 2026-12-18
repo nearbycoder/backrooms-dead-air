@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { gap, CAR } from '../world/lift'
 import { type Passage, width, height, relative, throughDoor, sill } from '../world/outside/destinations'
 import { target, uniforms } from './optics'
 import type { Engine, RenderFX } from './renderer'
@@ -9,7 +10,7 @@ import { turn } from '../world/math'
 // Use a small off-axis view from across the room. Near the frame, project
 // a matching camera view through the opening. A flat texture stretched over
 // a wide field can otherwise collapse to a handful of pixels at the sill.
-const inset = sill - 0.103
+const portalInset = sill - 0.103
 const yAxis = new T.Vector3(0, 1, 0)
 export class Doorway {
   target = target(8, 8, true, true)
@@ -52,6 +53,9 @@ export class Doorway {
   private corner = new T.Vector4()
   layers = new Map<Plate, Decorations>()
   frames = 0
+  private inset = portalInset
+  private w = width
+  private h = height
   constructor(
     public engine: Engine,
     public door: Passage,
@@ -59,8 +63,14 @@ export class Doorway {
     if (!engine.hdr) this.light.texture.type = this.target.texture.type = T.UnsignedByteType
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
-    const [dx, dz] = turn(0, inset, door.a)
-    this.pane.position.set(door.x + dx, door.y + height * 0.5 + 0.021, door.z + dz)
+    if (door.id === CAR) {
+      this.inset = 0.028
+      this.w = gap
+      this.h = 2.276
+      this.pane.scale.set(this.w / width, this.h / height, 1)
+    }
+    const [dx, dz] = turn(0, this.inset, door.a)
+    this.pane.position.set(door.x + dx, door.y + this.h * 0.5 + 0.021, door.z + dz)
     this.pane.rotation.y = door.a
     this.pane.layers.set(1)
     this.pane.renderOrder = 4
@@ -82,6 +92,7 @@ export class Doorway {
     const u = this.shader.uniforms
     u.time.value = fx.time
     if (!p || !to || this.disposed) return
+    const { inset, w: width, h: height } = this
     const eye = e.camera.position
     const [x, z] = relative(door, eye.x, eye.z),
       y = eye.y - door.y

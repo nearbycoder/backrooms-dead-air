@@ -60,6 +60,9 @@ export function yellow(id: string) {
     r.wall(8.71, -7.14, 0.39, 5.44)
     r.wall(9.28, 4.34, 0.91, 1.09)
     r.wall(-3.05, 9.39, 0.46, 2.14)
+    // Arrival landing. The door into the video store is just to the right
+    // when stepping out on the last trip.
+    landing(r, -2.609, 9.394, Math.PI / 2)
     r.wall(2.63, 9.96, 2.93, 0.45)
     for (const [x, z, f] of [
       [0.01, 2.7, 32],

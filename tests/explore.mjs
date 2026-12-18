@@ -80,25 +80,45 @@ try {
   console.log('elevator', result)
   await photo('lift')
   for (let j = 0; j < 2; j++) {
-    const action = await p.evaluate(() => {
+    const goal = await p.evaluate(() => {
       const g = game
-      if (junkCheck()) return ['not at lift', g.current.key]
-      function junkCheck() {
-        return g.exploration.nearby()?.kind !== 'lift'
-      }
+      if (g.exploration.nearby()?.kind !== 'lift') throw Error('Missed elevator on ' + g.current.key)
       g.action('use')
-      step(54)
-      return [g.exploration.shifting?.dest?.section, g.player.x, g.player.z]
+      step(33)
+      return g.lift.destination?.section
     })
-    console.log('transit', action)
-    assert.notEqual(action[0], 'not at lift')
-    await p.waitForFunction(() => game.exploration.shifting?.done, null, { timeout: 14000 })
-    await p.evaluate(() => step(47))
-    if (j === 0)
-      await p.evaluate(() => {
-        game.player.yaw += Math.PI
-        step(2)
-      })
+    assert.ok(goal)
+    await p.waitForFunction(() => !game.lift.loading)
+    await p.evaluate(() => step(44))
+    if (!j) await photo('lift-moving')
+    await p.evaluate(() => step(48))
+    if (!j) await photo('lift-open')
+    const ride = await p.evaluate(() => {
+      const g = game
+      step(61, ['KeyW'])
+      step(11)
+      if (!g.world.car) throw Error('Still on landing ' + g.current.key + ' ' + g.lift.phase)
+      g.player.yaw += Math.PI
+      g.player.pitch = -0.12
+      step(33)
+      return [g.current.key, g.player.z, g.lift.phase, g.fx.fade]
+    })
+    console.log('elevator ride', ride, 'to', goal)
+    if (!j) await photo('lift-inside')
+    assert.equal(ride[3], 0)
+    await p.evaluate(() => step(123))
+    if (!j) await photo('lift-transit')
+    await p.waitForFunction(() => !game.lift.loading)
+    await p.evaluate(() => step(262))
+    if (!j) await photo('lift-arrived')
+    const at = await p.evaluate(() => {
+      step(61, ['KeyW'])
+      step(142)
+      game.player.yaw += Math.PI
+      step(2)
+      return [game.current.key, game.lift.phase, game.fx.fade]
+    })
+    assert.deepEqual(at, [goal, 'idle', 0])
   }
   assert.equal(await p.evaluate(() => game.current.key), result.at)
   if (process.env.BONUS) {

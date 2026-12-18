@@ -47,6 +47,7 @@ for (const id of catalog) {
     return s ? [s.x, s.z, s.y, s.a].map((n) => Number(n.toFixed(5))) : []
   })
 }
+for (const face of generate('service-car').rects) if (face.sign) signs.add(face.sign)
 for (const id of Object.keys(builders))
   for (const face of buildDestination(id).rects)
     if (face.sign && !face.sign.startsWith('box:')) signs.add(face.sign)

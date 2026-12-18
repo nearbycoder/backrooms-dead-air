@@ -7,7 +7,7 @@ import { builders } from '../src/world/outside/catalog'
 import { exportScene } from '../tools/bake/scene'
 
 const folder = 'public/light/'
-const ids = [...catalog, ...Object.keys(builders)].sort()
+const ids = [...catalog,'service-car', ...Object.keys(builders)].sort()
 const manifest: Record<string, { samples: number; bounces: number; sha: string }> = JSON.parse(
   fs.readFileSync(folder + 'index.json', 'utf8'),
 )

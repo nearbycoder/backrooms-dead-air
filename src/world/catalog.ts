@@ -11,6 +11,7 @@ import { garage, pipes } from './industrial'
 import { pool } from './pools'
 import { yellow } from './threshold'
 import { videoStore } from './store'
+import {CAR, serviceCar} from './lift'
 import type { Room } from './room'
 export const catalog = [
   'store',
@@ -32,6 +33,7 @@ export function generate(id: string): Room {
   if (bathIDs.includes(id)) return baths(id)
   if (siteIndex.has(id)) return landmark(id)
   if (id === 'store') return videoStore()
+  if(id===CAR)return serviceCar()
   if (yellowIDs.includes(id)) return yellow(id)
   if (poolIDs.includes(id)) return pool(id)
   if (garageIDs.includes(id)) return garage(id)

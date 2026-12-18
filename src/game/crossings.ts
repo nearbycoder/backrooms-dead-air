@@ -5,6 +5,7 @@ import { type Section, cell, makeSection } from '../world/atlas'
 import { turn, hash } from '../world/math'
 import { $ } from '../ui/config'
 import { passages } from '../world/gates'
+import { CAR } from '../world/lift'
 import type { Plate } from '../engine/plate'
 
 async function getAway(id: string, seed: number) {
@@ -65,7 +66,7 @@ export class Crossings {
       if (!view.disposed) this.preparing = false
     }
   }
-  private async stagePassages(view: Doorway, root: Plate, center: Section, door: Passage) {
+  async stagePassages(view: Doorway, root: Plate, center: Section, door: Passage) {
     const { g } = this
     const dx = Math.round(Math.sin(door.a)),
       dz = Math.round(Math.cos(door.a))
@@ -123,37 +124,55 @@ export class Crossings {
     g.exploration.active = undefined
     $('usePrompt').hidden = true
     document.querySelector('[data-pad=use]')?.classList.remove('active')
-    this.land(view.dest, door, view.link, view)
+    this.land(view)
   }
-  private land(plate: Plate, from: Passage, to: Passage, view: Doorway) {
+  private land(view: Doorway) {
     const g = this.g,
-      p = g.player
+      from = view.door
     const arrival = !this.returnDoor
-    const { x, z, angle } = throughDoor(from, to, p.x, p.z)
-    const [vx, vz] = turn(p.vx, p.vz, angle)
-    const origin = g.current
-    const source = g.engine.plates.get(origin.key)!
-    const decor = g.exploration.decorations.get(origin.key)
-    // Preserve both sides in GPU memory for an immediate look back or reversal.
-    g.engine.detach(source)
-    g.exploration.decorations.delete(origin.key)
-    g.exploration.leave(origin.key)
-    const ready = view.detach()
-    this.close()
     this.returnDoor = arrival ? from : undefined
     if (arrival) this.seen.add(from.id)
     g.hunt.evade()
-    g.stream.arrive(plate, arrival, ready)
-    Object.assign(p, { x, z, yaw: p.yaw + angle, vx, vz })
-    const reverse = (this.view = new Doorway(g.engine, to))
-    reverse.link = from
-    reverse.join(source, arrival ? g.tapes : this.photos, g.reels, decor)
-    if (arrival) void this.stagePassages(reverse, source, origin, from)
+    this.view = exchange(g, view, arrival, arrival ? g.tapes : this.photos)
+    this.preparing = false
     g.nextSave = 0
     g.exploration.scan()
     g.location = g.current.room.spec.name
-    g.message(arrival ? places.get(to.id)!.title : g.location, 3.19)
+    g.message(arrival ? places.get(from.id)!.title : g.location, 3.19)
     g.caption(arrival ? 'The fluorescent hum cuts out.' : 'The buzzing comes back.', 2.39)
     g.lastMix = -1
   }
+}
+
+// Promote the exact scene that was visible through a threshold. Keep the
+// previous room as the reverse view for the very next frame.
+export function exchange(
+  g: Session,
+  view: Doorway,
+  away = false,
+  reverseItems: ReadonlySet<string> = g.tapes,
+) {
+  const p = g.player,
+    plate = view.dest!,
+    from = view.door,
+    to = view.link!
+  const { x, z, angle } = throughDoor(from, to, p.x, p.z)
+  const [vx, vz] = turn(p.vx, p.vz, angle)
+  const origin = g.current
+  const source = g.engine.plates.get(origin.key)!
+  const decor = g.exploration.decorations.get(origin.key)
+  // Preserve both sides in GPU memory for an immediate look back or reversal.
+  g.engine.detach(source)
+  g.exploration.decorations.delete(origin.key)
+  g.exploration.leave(origin.key)
+  const ready = view.detach()
+  view.dispose()
+  g.stream.arrive(plate, away, ready)
+  Object.assign(p, { x, z, yaw: p.yaw + angle, vx, vz })
+  const reverse = new Doorway(g.engine, to)
+  reverse.link = from
+  reverse.join(source, reverseItems, g.reels, decor)
+  if (!origin.room.spec.exterior && !g.world.inStore && origin.key !== CAR)
+    void g.crossings.stagePassages(reverse, source, origin, from)
+  return reverse
 }

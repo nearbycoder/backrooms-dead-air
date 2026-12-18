@@ -7,7 +7,7 @@
   "threshold": {
     "samples": 768,
     "bounces": 5,
-    "sha": "a7231fc0138e"
+    "sha": "58dbec3f8bea"
   },
   "switchback": {
     "samples": 768,
@@ -11323,5 +11323,10 @@
     "samples": 768,
     "bounces": 5,
     "sha": "fd7fd6a4cc99"
+  },
+  "service-car": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "744fd9a6892c"
   }
 }

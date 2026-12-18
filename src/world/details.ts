@@ -1,6 +1,6 @@
 import { Room, place, normal } from './room'
 import { Q, rot, add, mul, len } from './math'
-import { paint, steel, light, steelPipe, black, dark, wood, recolor } from './surfaces'
+import { paint, steel, light, steelPipe, brass, black, dark, wood, recolor } from './surfaces'
 
 export function droppedPanel(r: Room, x: number, z: number, h = r.h) {
   const a = r.r.range(-0.2, 0.2)
@@ -201,13 +201,16 @@ export function landing(r: Room, x: number, z: number, a = 0) {
   const casing = steel(0x736d60, 0.55)
   r.mass(x, 1.32, z, 2.46, 2.64, 0.44, casing, a)
   for (const s of [-1, 1]) {
-    r.box(...t(s * 0.458, 1.149, 0.243), 0.904, 2.298, 0.058, steel(0xaba495, 0.41), a)
-    r.box(...t(s * 0.92, 1.174, 0.283), 0.053, 2.348, 0.062, dark, a)
+    r.box(...t(s * 1.065, 1.18, 0.305), 0.314, 2.36, 0.17, casing, a)
+    r.box(...t(s * 0.924, 1.174, 0.363), 0.054, 2.348, 0.108, dark, a)
+    r.box(...t(s * 1.001, 1.174, 0.392), 0.024, 2.348, 0.017, brass, a)
   }
-  r.box(...t(0, 2.33, 0.28), 1.87, 0.068, 0.052, dark, a)
+  r.box(...t(0, 2.33, 0.32), 1.87, 0.068, 0.184, dark, a)
+  r.box(...t(0, 0.011, 0.391), 1.88, 0.022, 0.321, steelPipe, a)
+  for (const offset of [0.462, 0.515]) r.box(...t(0, 0.025, offset), 1.86, 0.011, 0.023, dark, a)
   r.sign('lift', ...t(0, 2.495, 0.248), 0.54, 0.171, a, 1.01)
-  r.box(...t(1.082, 1.39, 0.229), 0.139, 0.32, 0.043, dark, a)
-  r.box(...t(1.082, 1.39, 0.256), 0.064, 0.034, 0.015, light(0xff6533, 2.3), a)
+  r.box(...t(1.111, 1.39, 0.389), 0.139, 0.32, 0.043, dark, a)
+  r.box(...t(1.111, 1.39, 0.416), 0.064, 0.034, 0.015, light(0xff6533, 2.3), a)
   const [dx, , dz] = t(0, 0, 0.42)
   r.lifts.push(place(dx, dz, 1.35, a))
 }
