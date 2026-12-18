@@ -14,6 +14,7 @@ uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;
 uniform sampler2D uBake;
 uniform sampler2D uPlayback;
+uniform sampler2D uBough;
 uniform sampler2D uSigns;
 uniform sampler2D uSunDepth;
 uniform sampler2D uMotionDepth;
@@ -100,22 +101,35 @@ float tap(sampler2D depth,vec3 uvz,vec2 off,vec2 slope,vec2 size){
     vec2 center=(floor(uvz.xy*size+off)+.5)/size;
     return step(uvz.z+dot(slope,center-uvz.xy),texture(depth,center).x);
 }
-float shadow(sampler2D depth,vec3 p,float bias,float width,vec2 slope){
+float shadow(sampler2D depth,vec3 p,float bias,vec2 slope){
     vec3 b=p*.5+.5;
     if(any(lessThan(b,vec3(0)))||any(greaterThan(b,vec3(1))))return 1.;
     b.z-=bias;
     vec2 size=vec2(textureSize(depth,0));
-    if(uLevel<1.)return tap(depth,b,vec2(0.),slope,size);
-    vec2 k=width*vec2(.42,.86);
-    float s=tap(depth,b,k,slope,size)+tap(depth,b,-k,slope,size);
-    k=vec2(k.y,-k.x);
-    s+=tap(depth,b,k,slope,size)+tap(depth,b,-k,slope,size);
-    if(uLevel<3.)return s*.25;
-    s+=tap(depth,b,vec2(0.),slope,size)*2.;
-    k=vec2(width*.57,0.);
-    s+=tap(depth,b,k,slope,size)+tap(depth,b,-k,slope,size);
-    s+=tap(depth,b,k.yx,slope,size)+tap(depth,b,-k.yx,slope,size);
-    return s*.1;
+    if(uLevel<3.){
+        // Bilinear weights on visibility, never on raw depth. Low resolutions
+        // need this interpolation the most, especially on shallow sunlight.
+        vec2 t=fract(b.xy*size-.5);
+        float a=tap(depth,b,vec2(-.5),slope,size);
+        float c=tap(depth,b,vec2(.5,-.5),slope,size);
+        float d=tap(depth,b,vec2(-.5,.5),slope,size);
+        float e=tap(depth,b,vec2(.5),slope,size);
+        return mix(mix(a,c,t.x),mix(d,e,t.x),t.y);
+    }
+    // A quadratic B-spline reconstruction has continuous weight and gradient
+    // when a pixel centre crosses from one shadow texel to the next.
+    vec2 t=fract(b.xy*size);
+    vec2 a=.5*(1.-t)*(1.-t),c=.5*t*t;
+    vec2 mid=1.-a-c;
+    float vis=0.;
+    for(int i=0;i<3;i++){
+        float y=float(i)-1.;
+        float row=tap(depth,b,vec2(-1.,y),slope,size)*a.x;
+        row+=tap(depth,b,vec2(0.,y),slope,size)*mid.x;
+        row+=tap(depth,b,vec2(1.,y),slope,size)*c.x;
+        vis+=row*(i==0?a.y:i==1?mid.y:c.y);
+    }
+    return vis;
 }
 vec3 specular(vec3 N,vec3 V,vec3 L,vec3 f,float rough){
     vec3 H=normalize(V+L);
@@ -229,7 +243,16 @@ void main(){
     float occlusion=1.;
     col*=pow(max(albedo,vec3(.02))*(255./166.),vec3(1.7));
     rough=clamp(rough+.26*(maps.b-.58),.065,1.);
-    if(style==20){
+    if(style==41||style==42){
+        vec3 twig=texture(uBough,vUv).rgb;
+        float snow=style==42?smoothstep(.413,.989,twig.g+.48*grain2-.249):0.;
+        if(max(twig.r,snow)<.332)discard;
+        float glow=.34+twig.b*1.34+.27*grain2;
+        col=vTint*glow*(.58+.71*vUv.y);
+        col=mix(col,vec3(.566,.674,.743)*(.74+.26*grain1),snow);
+        rough=.916;
+        b+=vec2(.39*twig.r-.21,.29*grain2-.15);
+    }else if(style==20){
         float paint=texture(uSigns,vUv).r;
         if(paint<.34+.27*grain2+.17*noise(tex*61.))discard;
         col=mix(col,vTint,.5)*(.66+.46*grain1);
@@ -474,8 +497,10 @@ void main(){
     if(style==27){
         float h=vLocal.y;
         float seam=grain(tex*vec2(.144,.11))+.22*(grain2-.5);
+        float ridge=abs(2.*grain(vec2(tex.x*.68+stain,tex.y*.267))-1.);
+        seam=seam*.687+.387*ridge;
         float slope=baseN.y+seam*.618;
-        float cover=smoothstep(.611,.781,slope+.264*smoothstep(4.,26.,h));
+        float cover=smoothstep(.725,.961,slope+.17*smoothstep(4.,26.,h));
         col=mix(col*vec3(.563,.692,.719),vec3(.816,.872,.921)*(.74+.29*seam),cover);
     }
     if(style==28){
@@ -603,9 +628,14 @@ void main(){
     if(dot(uDay,uDay)>.0){
         if(uSunMap>.5){
             vec3 p=(uSunMatrix*vec4(vP+baseN*.014,1.)).xyz;
-            sunlit=shadow(uSunDepth,p,.000111,1.08,planeSlope(uSunMatrix,baseN));
+            sunlit=shadow(uSunDepth,p,.000111,planeSlope(uSunMatrix,baseN));
         }
-        if(uMotionMap>.5)sunlit*=shadow(uMotionDepth,(uMotionMatrix*vec4(vP+baseN*.022,1.)).xyz,.00047,1.02,planeSlope(uMotionMatrix,baseN));
+        if(uMotionMap>.5){
+            vec3 at=(uMotionMatrix*vec4(vP+baseN*.016,1.)).xyz;
+            float local=shadow(uMotionDepth,at,uMotionMap>1.5?.000081:.00047,planeSlope(uMotionMatrix,baseN));
+            if(uMotionMap>1.5)sunlit=mix(local,sunlit,smoothstep(.67,.986,max(abs(at.x),abs(at.y))));
+            else sunlit*=local;
+        }
         vec3 beam=uDay*transmission(vLocal)*sunlit;
         direct+=beam*max(dot(uSun,N),0.);
         gloss+=beam*specular(N,V,uSun,f,rough);
@@ -632,7 +662,7 @@ void main(){
             float d2=max(.068,dot(to,to));
             vec3 L=to*inversesqrt(d2);
             float spot=(.71*exp(-5.7*r*r)+.29*(1.-smoothstep(.58,.989,r))+.056*smoothLine(r-.58,.024,.056));
-            float vis=shadow(uTorchDepth,p,.00018+.00045*(1.-sat(dot(baseN,L))),1.31,vec2(0.));
+            float vis=shadow(uTorchDepth,p,.00018+.00045*(1.-sat(dot(baseN,L))),vec2(0.));
             vec3 energy=vec3(1.,.954,.849)*spot*vis*uFlash*23./(d2+.66);
             direct+=energy*sat(dot(N,L));
             gloss+=energy*specular(N,V,L,f,rough);

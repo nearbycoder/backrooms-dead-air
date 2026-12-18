@@ -60,18 +60,18 @@ export class Batch {
     const {data,n,v,i,ic}=mesh
     const rot=new T.Matrix4().makeRotationFromEuler(new T.Euler(model.pitch,model.yaw,model.roll,'YXZ')).elements
     const [w,h,d]=model.scale,[x,y,z]=model.p,base=this.count
-    const colors=model.tint?finishes.map((m,j)=>j===36||j===9||j===14||j===3||j===49?recolor(m,model.tint!):m):finishes
+    const colors=model.tint?finishes.map((m,j)=>j===36||j===9||j===14||j===3||j===49||j>=68?recolor(m,model.tint!):m):finishes
     for(let k=0;k<n;k++){
       const off=v+k*9
       const px=data.getInt16(off,true)*w/2048,py=data.getInt16(off+2,true)*h/2048,pz=data.getInt16(off+4,true)*d/2048
-      const [ax,ay,az]=decodeNormal(data,off+6),m=colors[data.getUint8(off+8)]
+      const [ax,ay,az]=decodeNormal(data,off+6),slot=data.getUint8(off+8),m=colors[slot]
       // The inverse transpose preserves the facet slope of non-uniformly scaled models.
       const nx=ax/w,ny=ay/h,nz=az/d
       const length=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
       this.write(
         x+px*rot[0]+py*rot[4]+pz*rot[8],y+px*rot[1]+py*rot[5]+pz*rot[9],z+px*rot[2]+py*rot[6]+pz*rot[10],
         (nx*rot[0]+ny*rot[4]+nz*rot[8])*length,(nx*rot[1]+ny*rot[5]+nz*rot[9])*length,(nx*rot[2]+ny*rot[6]+nz*rot[10])*length,
-        px,py,-1,0,m)
+        slot>=60?slot&1:px,slot>=60?(slot>>1)&1:py,-1,0,m)
     }
     this.reserve(ic)
     for(let k=0;k<ic;k++)this.ids[this.at++]=base+data.getUint16(i+2*k,true)

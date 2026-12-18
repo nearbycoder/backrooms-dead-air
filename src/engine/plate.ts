@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {sectors} from './props'
 import {Rubble} from './rubble'
 import {sky} from './sky'
 import {Weather} from './weather'
@@ -6,7 +7,7 @@ import type {Room} from '../world/room'
 import {SIZE,worldObstacles,type Obstacle} from '../world/room'
 import {Q,linear,type V,unit} from '../world/math'
 import {structure,Batch,debris,shadowBatch} from './geometry'
-import {lightMap} from './textures'
+import {lightMap,needles} from './textures'
 import type {Signs} from './signs'
 import {uniforms} from './optics'
 import vertexShader from './shaders/room.vert?raw'
@@ -30,13 +31,14 @@ export const shadowMaterial=new T.ShaderMaterial({
 })
 export type Template=Awaited<ReturnType<typeof buildTemplate>>
 export async function buildTemplate(r:Room,signs:Signs){
-  const baked=lightMap(r.id)
+  const trees=r.models.some(m=>m.kind==='pine'||m.kind==='spruce'||m.kind==='firline')
+  const baked=Promise.all([lightMap(r.id),trees?needles():null])
   const {shell,trim,panes}=structure(r,signs)
   const shade=shadowBatch(r),grit=debris(r,signs)
-  const map=await baked
+  const [map,sprig]=await baked
   const spec=r.spec
   const hasWet=r.rects.some(f=>f.m.wet>.24)||spec.water!==undefined
-  return {room:r,shell,trim,panes,shade,grit,map,hasWet,dispose(){
+  return {room:r,sprig,shell,trim,panes,shade,grit,map,hasWet,dispose(){
       for(const g of [shell,trim,panes,shade,grit])g.dispose()
       map.dispose();map.image.close?.()
     }}
@@ -50,7 +52,7 @@ export class Plate {
   rubble?:Rubble
   shade:T.Mesh
   details:T.Mesh[]=[]
-  props:T.Mesh
+  props:T.Mesh[]
   base:T.Mesh
   glazing?:T.ShaderMaterial
   shader:T.ShaderMaterial
@@ -70,7 +72,7 @@ export class Plate {
   lamps=Array.from({length:8},()=>new T.Vector4())
   localCamera=new T.Vector3()
   get room(){return this.place.room}
-  constructor(public place:Placement,public data:Template,maps:Maps,assets:T.BufferGeometry){
+  constructor(public place:Placement,public data:Template,maps:Maps,assets:T.BufferGeometry,public compact=false){
     const {x,z,turn,seed,room}=place
     this.blockers=(place.solids??worldObstacles(room,place.links,x,z,turn*Q))
       .filter(b=>!b.step&&b.top-b.bottom>.68&&Math.max(b.sx,b.sz)>.185)
@@ -84,10 +86,9 @@ export class Plate {
     if(spec.exterior){
       this.sky=sky(spec.exterior,this.sun,this.day)
       this.scene.add(this.sky)
-      if(assets.getAttribute('position'))assets.computeBoundingSphere()
     }
     const u=uniforms({
-      uPlayback:null,uAlbedo:maps.albedo,uNormal:maps.normal,uSigns:maps.signs.tex,uBake:data.map,
+      uPlayback:null,uBough:data.sprig,uAlbedo:maps.albedo,uNormal:maps.normal,uSigns:maps.signs.tex,uBake:data.map,
       uFire:spec.exterior==='camp',uRadius:spec.exterior?36:12,uHeight:room.h,uBounce:1,uGain:.98,uPass:0,uSeed:(seed%533)*.211,uFlicker:1,uTime:0,uLevel:2,uFog:spec.fog,uViewFog:spec.fog,uViewHaze:this.haze,uRange:36,uHaze:this.haze,
       uWorldRoom:this.inv,uLocalSun:sun,uSun:this.sun,uDay:this.day,uGlass:new T.Vector4(...(spec.glass||[0,0,0,0])),
       uLamps:this.lamps,uMobileProp:false,uWorn:Number(room.worn),uDepthPool:spec.depth??0,uWaterLine:spec.water??0,uPool:Number(spec.zone==='pool'),
@@ -105,7 +106,7 @@ export class Plate {
     }
     this.base=mesh(data.shell)
     this.near=mesh(data.trim)
-    this.props=mesh(assets)
+    this.props=sectors(assets).map(g=>mesh(g))
     if(data.panes.index?.count){
       this.glazing=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:u,vertexShader,fragmentShader,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true})
       const panes=mesh(data.panes,this.glazing)
@@ -124,6 +125,20 @@ export class Plate {
     this.grit=mesh(data.grit);this.grit.layers.set(1)
     this.shade=mesh(data.shade,shadowMaterial);this.shade.layers.set(1)
     this.shade.renderOrder=1
+  }
+  swapProps(assets:T.BufferGeometry,compact:boolean){
+    for(const old of this.props){
+      old.removeFromParent()
+      old.geometry.dispose()
+    }
+    this.props=sectors(assets).map(g=>{
+      const m=new T.Mesh(g,this.shader)
+      m.matrixAutoUpdate=false
+      if(g.index?.count)this.scene.add(m)
+      return m
+    })
+    this.compact=compact
+    if(this.room.models.length)this.dropGPU()
   }
   set(data:Record<string,unknown>){
     if(this.sky){
@@ -145,7 +160,7 @@ export class Plate {
     this.distance=d
     this.scene.visible=d<f.distance*(this.room.landmark===undefined?1:1.68)
     this.near.visible=d<Math.min(f.distance*.61,21)
-    this.props.visible=d<(this.room.landmark===undefined?Math.min(f.distance*.81,27):f.distance*1.13)
+    for(const props of this.props)props.visible=d<(this.room.landmark===undefined?Math.min(f.distance*.81,27):f.distance*1.13)
     this.grit.visible=d<12
     this.rubble?.update(camera,p,f,height,d<9)
     this.shade.visible=d<17
@@ -172,6 +187,7 @@ export class Plate {
     this.weather?.dispose()
     this.sky?.geometry.dispose();this.sky?.material.dispose()
     this.dropGPU();this.shader.dispose();this.glazing?.dispose();this.scene.removeFromParent()
-    this.props.geometry.dispose();for(const detail of this.details)detail.geometry.dispose()
+    for(const prop of this.props)prop.geometry.dispose()
+    for(const detail of this.details)detail.geometry.dispose()
   }
 }

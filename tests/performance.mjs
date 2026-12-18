@@ -11,6 +11,11 @@ const scenes={
   dry:['dry-hall',2.122,7.63,.698,-.19,1.6,true],
   hotel:['court-4',4.5,10,.23,.38,1.67,false],
   baths:['deep-end',2.2,9.23,.34,-.19,1.66,true],
+  trees:['camp',.846,27.981,.22,.039,1.64,true],
+  winter:['last-train',-5.1,23.67,.435,.16,1.62,false],
+  crop:['farrow',-2.83,19.56,.018,.047,1.61,false],
+  square:['bell-square',.51,28.806,.041,.064,1.59,false],
+  coast:['hollow-point',5.32,20.81,.26,.02,1.6,false],
   market:['store',undefined,undefined,undefined,undefined,1.62,false]
 }
 const b=await browser()
@@ -30,6 +35,11 @@ try{
     for(const level of levels){
       const data=await page.evaluate(async({level,steps})=>{
         g.quality(level)
+        const switchTime=performance.now()
+        while(g.compact!==g.wantsCompact||[...g.plates.values()].some(p=>p.compact!==g.wantsCompact)){
+          if(performance.now()-switchTime>14000)throw Error('Detail change did not complete')
+          await new Promise(requestAnimationFrame)
+        }
         const yaw=g.camera.rotation.y
         const x0=g.camera.position.x
         const t=[]

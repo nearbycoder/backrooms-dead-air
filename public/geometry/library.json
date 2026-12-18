@@ -94,6 +94,11 @@
     "count": 64,
     "triangles": 36044
   },
+  "drift": {
+    "bytes": 66752,
+    "count": 64,
+    "triangles": 13988
+  },
   "fan": {
     "bytes": 332643,
     "count": 64,
@@ -105,9 +110,9 @@
     "triangles": 40304
   },
   "firline": {
-    "bytes": 35836,
+    "bytes": 96189,
     "count": 64,
-    "triangles": 4352
+    "triangles": 6144
   },
   "gurney": {
     "bytes": 160363,
@@ -175,9 +180,9 @@
     "triangles": 71168
   },
   "pine": {
-    "bytes": 282850,
+    "bytes": 454689,
     "count": 64,
-    "triangles": 29711
+    "triangles": 31304
   },
   "plant": {
     "bytes": 272121,
@@ -220,9 +225,9 @@
     "triangles": 79024
   },
   "spruce": {
-    "bytes": 281251,
+    "bytes": 458068,
     "count": 64,
-    "triangles": 29571
+    "triangles": 31408
   },
   "stool": {
     "bytes": 70131,

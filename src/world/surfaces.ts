@@ -2,7 +2,7 @@
 // and shader both convert them to linear reflectance before doing any transport.
 export const LAYERS=['carpet','paper','fiber','wall','grit','cement','iron','wood','marble','fabric','road','brick','woodfloor','peel','tile','hide'] as const
 type Layer = typeof LAYERS[number]
-export const STYLE={plain:0,paper:1,ceiling:2,tile:3,plank:4,brick:5,music:6,damask:7,panel:8,water:9,sign:10,glass:11,lamp:12,sky:13,acoustic:14,screen:15,grate:16,projection:17,leaf:18,pages:19,tag:20,rust:21,glassPool:22,ocean:23,meadow:24,blade:25,snow:26,crag:27,sandstone:28,crop:29,track:30,facade:31,beacon:32,broadcast:33,pad:34,infield:35,chain:36,cobbles:37,spring:38,jet:39,trail:40} as const
+export const STYLE={plain:0,paper:1,ceiling:2,tile:3,plank:4,brick:5,music:6,damask:7,panel:8,water:9,sign:10,glass:11,lamp:12,sky:13,acoustic:14,screen:15,grate:16,projection:17,leaf:18,pages:19,tag:20,rust:21,glassPool:22,ocean:23,meadow:24,blade:25,snow:26,crag:27,sandstone:28,crop:29,track:30,facade:31,beacon:32,broadcast:33,pad:34,infield:35,chain:36,cobbles:37,spring:38,jet:39,trail:40,pine:41,spruce:42} as const
 export type Finish={color:number,layer:number,scale:number,rough:number,bump:number,style:number,metal:number,wet:number,glow:number}
 export function material(color:number, layer:Layer='tile',scale=1.8,rough=.69,bump=.24,style:number=0,metal=0,wet=0,glow=0):Finish{
   return {color,layer:LAYERS.indexOf(layer),scale,rough,bump,style,metal,wet,glow}

@@ -4,7 +4,7 @@ import {Dust} from './dust'
 import {Projector} from './projector'
 import {furniture} from './props'
 import * as T from 'three'
-import {Optics,FullPass,target,type FrameFX} from './optics'
+import {Optics,FullPass,target,uniforms,type FrameFX} from './optics'
 import {type Placement,Plate,buildTemplate,type Template,type Maps} from './plate'
 import {Signs} from './signs'
 import {surfaces} from './textures'
@@ -14,20 +14,30 @@ import {SIZE} from '../world/room'
 import {clamp,smooth} from '../world/math'
 const up=new T.Vector3(0,1,0)
 const matrix=(cam:T.Camera,mat=new T.Matrix4())=>mat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+const foliageMask=`
+  uniform sampler2D branch;
+  in vec3 needle;
+  void cutBough(){
+    if(needle.z>.1){
+      vec2 coverage=texture(branch,needle.xy).rg;
+      if(max(coverage.r,coverage.g*step(1.5,needle.z))<.344)discard;
+    }
+  }`
 const basicDepth=new T.ShaderMaterial({
-  glslVersion:T.GLSL3,side:T.DoubleSide,colorWrite:false,
-  vertexShader:`in vec4 response;
+  glslVersion:T.GLSL3,side:T.DoubleSide,colorWrite:false,uniforms:uniforms({branch:null}),
+  vertexShader:`in vec4 response;out vec3 needle;
     void main(){
+      needle=vec3(uv,response.x-40.);
       bool glass=response.x==9.||response.x==11.||response.x==13.||response.x==23.||response.x==36.;
       gl_Position=glass?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
-  fragmentShader:`out vec4 color;void main(){color=vec4(0);}`,
+  fragmentShader:foliageMask+`out vec4 color;void main(){cutBough();color=vec4(0);}`,
 })
-const rsm=new T.ShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,vertexShader:`
+const rsm=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:uniforms({branch:null}),side:T.DoubleSide,vertexShader:`
   in vec3 tint;in vec4 response;
-  out vec3 albedo;
-  void main(){albedo=tint*float(response.w<.1);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-  fragmentShader:`in vec3 albedo;out vec4 color;void main(){color=vec4(albedo,1.);}`})
+  out vec3 albedo;out vec3 needle;
+  void main(){needle=vec3(uv,response.x-40.);albedo=tint*float(response.w<.1);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:foliageMask+`in vec3 albedo;out vec4 color;void main(){cutBough();color=vec4(albedo,1.);}`})
 export interface RenderFX extends FrameFX {torch:boolean,bounce:boolean,flicker:number}
 export class Engine {
   gl:T.WebGLRenderer
@@ -72,6 +82,8 @@ export class Engine {
   mirrorVP=new T.Matrix4()
   motion=target(768,768,false,true)
   motionVP=new T.Matrix4()
+  private outdoorDepth=''
+  private outdoorCenter=new T.Vector3()
   lightCam=new T.OrthographicCamera(-16,16,16,-16,.05,68)
   frame=0
   skipAdaptive=false
@@ -99,13 +111,34 @@ export class Engine {
     const tex=await surfaces(this.compact,update)
     this.maps={...tex,signs:new Signs()}
   }
+  private async refreshProps(small:boolean,generation:number){
+    const present=(p:Plate)=>this.detached.has(p)||this.plates.get(p.place.key)===p
+    // Prioritize the active room and bound peak worker memory when changing
+    // the slider in a large hall. Old meshes stay in use until replacements land.
+    const plates=[...this.plates.values(),...this.detached].filter(p=>p.compact!==small)
+    plates.sort((a,b)=>Number(b===this.active)-Number(a===this.active)||a.distance-b.distance)
+    while(plates.length&&generation===this.surfaceRevision){
+      const plate=plates.shift()!
+      if(!present(plate))continue
+      const {place:p}=plate
+      try{
+        const assets=await furniture(p.room.models,p.links?p.seed:undefined,small)
+        if(generation===this.surfaceRevision&&present(plate))plate.swapProps(assets,small)
+        else assets.dispose()
+      }catch{
+        // Changing detail while offline is safe. Keep the last working mesh.
+      }
+    }
+  }
   refreshMaterials(){
     if(!this.maps)return
     const small=this.wantsCompact,generation=++this.surfaceRevision
     window.clearTimeout(this.surfaceJob)
-    if(this.compact===small)return
+    if(this.compact===small&&[...this.plates.values(),...this.detached].every(p=>p.compact===small))return
     // Swiping through a row of settings should only start one transfer.
     this.surfaceJob=window.setTimeout(async()=>{
+      void this.refreshProps(small,generation)
+      if(this.compact===small)return
       try{
         const next=await surfaces(small,()=>{})
         if(generation!==this.surfaceRevision){next.albedo.dispose();next.normal.dispose();return}
@@ -133,7 +166,7 @@ export class Engine {
     this.gl.setSize(width,height,false)
     this.optics.resize(width,height)
     this.torchRT.setSize(this.q.torch,this.q.torch)
-    this.motion.setSize(this.q.torch,this.q.torch)
+    if(!this.active?.room.spec.exterior)this.motion.setSize(this.q.torch,this.q.torch)
     this.mirror.setSize(Math.max(4,Math.ceil(width*this.q.mirror)),Math.max(4,Math.ceil(height*this.q.mirror)))
     this.alternate?.setSize(this.mirror.width,this.mirror.height)
     this.onQuality?.()
@@ -151,14 +184,16 @@ export class Engine {
   async prepare(p:Placement,stillNeeded:()=>boolean=()=>true){
     const id=p.room.id
     this.loading.set(id,(this.loading.get(id)||0)+1)
-    const [data,assets]=await Promise.all([this.template(p),furniture(p.room.models,p.links?p.seed:undefined)]).finally(()=>{
+    const small=this.wantsCompact
+    const [data,assets]=await Promise.all([this.template(p),furniture(p.room.models,p.links?p.seed:undefined,small)]).finally(()=>{
       const left=(this.loading.get(id)||1)-1
       if(!left)this.loading.delete(id)
       else this.loading.set(id,left)
     })
     if(!stillNeeded()){assets.dispose();return}
-    const plate=new Plate(p,data,this.maps,assets)
+    const plate=new Plate(p,data,this.maps,assets,small)
     this.detached.add(plate)
+    if(small!==this.wantsCompact)this.refreshMaterials()
     return plate
   }
   release(plate:Plate){
@@ -205,14 +240,23 @@ export class Engine {
     for(const mat of this.materials)for(const k in values)if(mat.uniforms[k])mat.uniforms[k].value=values[k]
   }
   setupSun(p:Plate,follow=false){
+    basicDepth.uniforms.branch.value=p.data.sprig
     const cam=this.lightCam,center=follow?this.camera.position:p.scene.position
     const size=follow?9:p.room.spec.exterior?53:p.room.spec.zone==='store'?18:17
     cam.far=p.room.spec.exterior?202:68
     cam.left=cam.bottom=-size;cam.right=cam.top=size
     cam.position.copy(center).addScaledVector(p.sun,p.room.spec.exterior?97:32)
     cam.lookAt(center);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+    if(follow&&p.room.spec.exterior){
+      // Anchor the local light projection to the global texel lattice so the
+      // shadow of a cable cannot swim on the ground after a cache refresh.
+      const m=cam.matrixWorldInverse.elements,step=2*size/this.motion.width
+      const x=m[12]-Math.round(m[12]/step)*step
+      const y=m[13]-Math.round(m[13]/step)*step
+      cam.translateX(x);cam.translateY(y);cam.updateMatrixWorld()
+    }
     cam.layers.set(follow?2:0)
-    if(follow&&p.room.spec.exterior)cam.layers.enable(0)
+    if(follow&&p.room.spec.exterior)cam.layers.set(0)
     return cam
   }
   sunlight(p:Plate){
@@ -225,7 +269,10 @@ export class Engine {
     p.sunJoined=joined.length
     const cam=this.setupSun(p)
     matrix(cam,p.sunMatrix)
-    const rt=p.sunTarget??=target(this.q.sun,this.q.sun,false,true)
+    // Exterior footprints are three times wider. The static map is drawn
+    // only once, so even Phone gets enough texels for wire and canopy shadows.
+    const size=p.room.spec.exterior?Math.max(this.q.sun,1024):p.room.spec.zone==='store'?Math.max(this.q.sun,768):this.q.sun
+    const rt=p.sunTarget??=target(size,size,false,true)
     this.gl.setRenderTarget(rt)
     const auto=this.gl.autoClear
     for(const plate of [p,...joined]){
@@ -241,6 +288,20 @@ export class Engine {
     p.set({uSunMap:1,uSunDepth:rt.depthTexture})
   }
   movingSun(p:Plate){
+    // Outdoors the second map is a more detailed patch of the fixed sun
+    // shadow. Keep it in world space between steps. Indoors it still follows
+    // floating toys and moving creatures every frame.
+    const size=p.room.spec.exterior?Math.max(this.q.torch,768):this.q.torch
+    if(this.motion.width!==size){
+      this.motion.setSize(size,size)
+      this.outdoorDepth=''
+    }
+    if(p.room.spec.exterior){
+      const id=p.sunTarget!.texture.uuid
+      if(this.outdoorDepth===id&&this.outdoorCenter.distanceToSquared(this.camera.position)<8.25)return
+      this.outdoorDepth=id
+      this.outdoorCenter.copy(this.camera.position)
+    }else this.outdoorDepth=''
     const cam=this.setupSun(p,true)
     matrix(cam,this.motionVP)
     this.scene.overrideMaterial=basicDepth
@@ -253,6 +314,7 @@ export class Engine {
     cam.quaternion.copy(eye.quaternion)
     cam.rotateY(.025);cam.rotateX(.02);cam.layers.enable(2);cam.updateMatrixWorld()
     matrix(cam,this.torchVP);this.torchInv.copy(this.torchVP).invert()
+    rsm.uniforms.branch.value=this.active?.data.sprig??null
     scene.overrideMaterial=rsm
     gl.setRenderTarget(rt);gl.render(scene,cam)
     scene.overrideMaterial=null
@@ -371,14 +433,14 @@ export class Engine {
     if(!show&&this.projector.texture)this.projector.clear()
     const near=this.neighborhood()
     const suns=near.filter(p=>p.sunTarget!==undefined)
-    const sun=suns[0],other=suns[1],shadow=!!sun&&this.level>0
+    const sun=suns[0],other=suns[1],shadow=!!sun&&(this.level>0||!!sun.room.spec.exterior)
     if(shadow)this.movingSun(sun)
     if(fx.torch)this.torch(fx.bounce)
     this.all({uPass:0,uPlayback:this.projector.texture,uTime:fx.time,uLevel:this.level,uRange:q.distance,uFlash:0,uBounce:Number(fx.bounce),uFlicker:fx.flicker,
       uTorchMatrix:this.torchVP,uTorchDepth:fx.torch?this.torchRT.depthTexture:null,uTorchOrigin:this.torchCam.position,uBounceGrid:fx.torch&&q.bounce?this.grid.texture:null,uGridOrigin:this.gridOrigin,uTorchGI:Number(q.bounce>0),
       uMotionDepth:shadow?this.motion.depthTexture:null,uMotionMatrix:this.motionVP,uMotionMap:0,uMirrorPower:0})
     for(const plate of this.plates.values())if(plate.room.landmark!==undefined)plate.set({uRange:q.distance*1.68})
-    if(shadow)for(const plate of suns)if(plate.sun.dot(sun.sun)>.995)plate.set({uMotionMap:1})
+    if(shadow)for(const plate of suns)if(plate.sun.dot(sun.sun)>.995)plate.set({uMotionMap:plate.room.spec.exterior?2:1})
     if(p.room.spec.exterior)p.set({uRange:164})
     const probe=near.find(plate=>plate.distance<2.19&&(plate.data.hasWet||plate.room.spec.zone==='store')&&!plate.cube)
     if(probe)this.capture(probe)

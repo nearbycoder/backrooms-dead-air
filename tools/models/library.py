@@ -47,7 +47,7 @@ def local(transform):
 def box(x,y,z,w,h,d,m,b=0):
     # Horizontal edges can have a chamfer. The slim vertical band catches reflections.
     w=w*.5; h=h*.5; d=d*.5
-    b=min(b,w*.76,h*.76,d*.76)
+    b=0 if compact else min(b,w*.76,h*.76,d*.76)
     rings=[(-h,0),(h,0)] if b<.0001 else [(-h,b),(-h+b,0),(h-b,0),(h,b)]
     prev=[]
     for t,k in rings:
@@ -59,6 +59,9 @@ def box(x,y,z,w,h,d,m,b=0):
         prev=ids
     face(prev,m)
 def pipe(start,end,r,m,n=8,r1=None,caps=True):
+    if compact:
+        n=min(n,max(4,n//2))
+        if r<.031:caps=False
     a=xyz(start);b=xyz(end);axis=unit(b-a)
     tangent=unit(axis.cross(v(0,1,0) if abs(axis.y)<.9 else v(0,0,1)))
     normal=axis.cross(tangent)
@@ -73,6 +76,7 @@ def spindle(x,y,z,r,h,m,n=12,r2=None):
 def cable(pts,r,m,n=7):
     for a,b in zip(pts,pts[1:]):pipe(a,b,r,m,n,caps=False)
 def ring(x,y,z,r,minor,m,n=16,sides=6):
+    if compact:n,sides=max(7,n//2),max(3,sides//2)
     loops=[]
     for i in range(n):
         u=i*2*pi/n
@@ -80,6 +84,7 @@ def ring(x,y,z,r,minor,m,n=16,sides=6):
     for i in range(n):
         for j in range(sides):face([loops[i-1][j-1],loops[i-1][j],loops[i][j],loops[i][j-1]],m,True)
 def oval(x,y,z,w,h,d,m,n=10,rings=5,power=1):
+    if compact:n,rings=max(5,n//2),max(3,rings//2)
     def f(t):return math.copysign(abs(t)**power,t)
     rows=[]
     for j in range(rings+1):
@@ -94,6 +99,7 @@ def oval(x,y,z,w,h,d,m,n=10,rings=5,power=1):
             face(ids,m,True)
 def roller(x,y,z,r=.045,w=.04,mat=RUBBER):
     pipe((x-w*.5,y,z),(x+w*.5,y,z),r,mat,10)
+    if compact:return
     pipe((x-w*.56,y,z),(x+w*.56,y,z),r*.41,STEEL,8)
 def keepLegs(w,d,h,m,slant=.02,thick=.018,round=True):
     for sx in (-1,1):
@@ -120,8 +126,8 @@ def spines(x,y,z,w,h,d,amt):
         ww=span(.73,.97)*step;hh=h*span(.66,1.03);xx=x+(i-(amt-1)*.5)*step
         col=pick(PAINT+[TAN,TAN,BLACK,LINEN])
         box(xx,y+hh/2,z,ww,hh,d,col)
-        box(xx,y+hh*.74,z+d*.503,ww*.84,hh*.14,.003,IVORY if col!=IVORY else INK)
-        if R.random()<.3:box(xx,y+hh*.2,z+d*.503,ww*.92,.006,.003,BRASS)
+        if not compact:box(xx,y+hh*.74,z+d*.503,ww*.84,hh*.14,.003,IVORY if col!=IVORY else INK)
+        if R.random()<.3 and not compact:box(xx,y+hh*.2,z+d*.503,ww*.92,.006,.003,BRASS)
 
 def chair(k):
     w=span(.388,.468);d=span(.37,.443);h=span(.421,.474);m=pick(WOODS if k<32 else WOODS+PAINT); tube=pick([INK,INK,CHROME,STEEL])
@@ -556,7 +562,7 @@ def tree(k):
         for j in range(3):
             b=a+j*2.15+span(-.66,.66)
             base=(x+.56*cos(b),y+span(-.39,.62),z+.56*sin(b))
-            pipe(crotch,base,.021,WALNUT,4,.004)
+            if not compact:pipe(crotch,base,.021,WALNUT,4,.004)
             for q in range(4):
                 with local(trans(base)@ry(b+q*1.72)@rx(span(-.8,.95))@rz(span(-.88,.74))):
                     w=span(.39,.68);depth=span(.34,.791)
@@ -566,7 +572,8 @@ def tree(k):
                         t=z0*pi*2/7
                         ring.append(add((cos(t)*w*span(.61,1.35),span(-.412,.226),sin(t)*depth*span(.68,1.36))))
                     m=pick([45,46,47,48])
-                    for z0 in range(7):face([c,ring[z0],ring[z0-1]],m)
+                    if not compact or q<2:
+                        for z0 in range(7):face([c,ring[z0],ring[z0-1]],m,compact)
 def car(k):
     m=pick([RED,NAVY,IVORY,TEAL,STEEL,BLACK,GREY,OLIVE])
     d=span(3.87,4.41);w=span(1.693,1.819);h=span(1.343,1.583)
@@ -667,37 +674,80 @@ def rock(k):
         rows.append(row)
     face(rows[-1][::-1],SHALE)
 
+# Use four consecutive material slots to encode a bough's UV corners in
+# the compact vertex format. Cross each branch at two different rolls so
+# observers walking underneath see the needles against the sky.
+def bough(center,heading,radius,pitch,roll,width,slot):
+    x,y,z=center
+    lean=cos(pitch)
+    dx,dz=cos(heading),sin(heading)
+    along=Vector((dx*lean,sin(pitch),dz*lean))
+    side=Vector((-dz,0,dx))
+    wide=side*cos(roll)+side.cross(along)*sin(roll)
+    root=Vector((x,y,z))
+    tip=root+along*radius
+    spread=radius*width
+    left=wide*spread
+    a,b,c,d=add(root-left),add(root+left),add(tip+left),add(tip-left)
+    face([a,b,c,d],{a:slot,b:slot+1,c:slot+3,d:slot+2})
+
+# Windblown snow has a gently sloping back and a curled lip on its lee side.
+# Keep each mound below the same collision envelope as the old snowbank.
+def drift(k):
+    n=9 if compact else R.randint(15,19)
+    lean=span(-.25,.31)
+    phase=span(.071,5.55)
+    span_z=span(.89,1.27)
+    ribs=[span(.91,1.092) for _ in range(n)]
+    rings=[(-.19,1.43),(.008,1.22),(.183,.97),(.487,.776),(.756,.56),(.905,.417),(.976,.216)]
+    prev=[]
+    if compact:rings=rings[::2]
+    for j,(h,r) in enumerate(rings):
+        row=[]
+        for i in range(n):
+            a=i*2*pi/n
+            w=r*ribs[i]*(1.+.091*sin(2*a+phase+h*1.4)+.062*cos(3*a+2*phase))
+            x=w*cos(a)+lean*h
+            z=w*sin(a)*span_z
+            y=h+.082*sin(2.77*z+phase)*h+.037*cos(a*4+phase)*r
+            row.append(add((x,y,z)))
+        if j:
+            for i in range(n):
+                face([prev[i-1],row[i-1],row[i],prev[i]],FROST,True)
+        prev=row
+    tip=add((lean,1.013+.082*sin(phase),0))
+    for i in range(n):face([prev[i-1],tip,prev[i]],FROST,True)
+
 def conifer(k,snow=False):
     h=span(5.02,7.15)
-    side=span(.13,.184)
-    start=span(.141,.341)
-    lean=span(-.15,.15)
+    side=span(.146,.207)
+    start=span(.148,.323)
+    lean=span(-.171,.176)
     pipe((0,0,0),(lean,h,0),h*.025,WALNUT,7,.021)
-    tiers=R.randint(7,10)
+    slot=64 if snow else 60
+    tiers=R.randint(10,12) if compact else R.randint(14,18)
     for i in range(tiers):
         u=i/tiers
-        y=start+(1-start)*u
-        n=R.randint(6,9)
-        root=add((lean*y,h*(y+.145),0))
-        prev=[]
-        edge=[]
-        for j in range(n*2):
-            a=i*2.39+j*pi/n+span(-.074,.074)
-            width=h*side*(1.-u*.88)*span(.8,1.23)
-            radial=width*(.611 if j%2 else 1.041)
-            v=span(-.18,.123)*radial
-            x=cos(a)*radial
-            z=sin(a)*radial
-            upper=add((lean*y+x*.48,h*y+.521+v*.6,z*.48))
-            lower=add((lean*y+x,h*y+v+(.066 if j%2 else -.074),z))
-            prev.append(upper);edge.append(lower)
-        for j in range(n*2):
-            face([root,prev[j],prev[j-1]],FROST if snow else PINE)
-            face([prev[j-1],prev[j],edge[j],edge[j-1]], FROST if snow and R.random()>.33 else NEEDLE)
-            if j%2==0:
-                face([prev[j],edge[j],add((lean*y,h*y-.31,0))],PINE,True)
+        at=start+(1-start)*u
+        yaw=i*2.39+span(-.073,.211)
+        n=R.randint(5,7)
+        for j in range(n):
+            if R.random()<.084 and u<.79:continue
+            angle=yaw+j*2*pi/n+span(-.128,.164)
+            radius=h*side*(1.07-.819*u)*span(.772,1.204)
+            s=span(-.156,.143)
+            root=(lean*at,h*at+s*.78,0)
+            tilt=span(-.437,.009)+.41*u*u-(.073 if snow else 0.)
+            main=span(-.631,.371)
+            bough(root,angle,radius,tilt,main+.554 if compact else main,span(.468,.623) if compact else span(.342,.479),slot)
+            if not compact:bough(root,angle+.098,radius*.939,tilt+.217,main+1.437,span(.287,.428),slot)
+            if not compact and i<4 and j%2==0:
+                twig=(root[0]+cos(angle)*radius*.567,root[1]+sin(tilt)*radius*.567,sin(angle)*radius*.567)
+                pipe(root,twig,.024,WALNUT,4,.011,False)
+    for j in range(7):
+        bough((lean,h*.932,0),j*2.398,h*.092,span(.891,1.543),span(-.341,.622),.308,slot)
 def tuft(k):
-    n=R.randint(12,22)
+    n=R.randint(6,10) if compact else R.randint(12,22)
     for i in range(n):
         a=2*pi*i/n+span(-.77,.77)
         x=span(-.12,.12);z=span(-.12,.12)
@@ -724,8 +774,12 @@ def maize(k):
             a=add((-w*.811,peak,length*.819));b=add((w*.701,peak,length*.819))
             tip=add((.036,peak-span(.05,.22),length))
             m=pick([HERB,SEDGE,SEDGE])
-            face([root,right,fold,left],m)
-            face([left,fold,a],m);face([fold,right,b,a],m);face([a,b,tip],m)
+            if compact:
+                face([root,right,b,a,left],m)
+                if i%2==0:face([a,b,tip],m)
+            else:
+                face([root,right,fold,left],m)
+                face([left,fold,a],m);face([fold,right,b,a],m);face([a,b,tip],m)
     for j in range(5):
         a=j*2.399
         face([add((-.012,height-.114,0)),add((.017,height-.114,.023)),add((.126*cos(a),height+span(.071,.24),.126*sin(a)))],STRAW)
@@ -809,7 +863,8 @@ def peak(k,mesa=False):
     # A bent ridgeline with radial spurs, narrow gulleys and a broken summit.
     # Mesa profiles trade the peak for inset shelves around a resistant cap.
     rings=[(-.14,1.11),(0,.96),(.24,.702),(.43,.558),(.482,.565),(.534,.523),(.861,.449),(.883,.511),(.981,.49),(1,.29)] if mesa else [(-.167,1.255),(.013,1),(.134,.932),(.322,.728),(.442,.641),(.583,.521),(.684,.368),(.856,.215),(.911,.165),(.976,.079)]
-    turns=R.randint(21,31)
+    if compact:rings=rings[::2]+[rings[-1]]
+    turns=11 if compact else R.randint(21,31)
     bend=span(-.29,.29)
     warp=span(-.193,.193)
     shape=[]
@@ -835,19 +890,18 @@ def peak(k,mesa=False):
     tip=add((bend,1 if mesa else 1.076,warp))
     for j in range(turns):face([prev[j-1],tip,prev[j]],SANDSTONE if mesa else CRAG,True)
 def firtop(k):
-    # Distant stands share a minimal opaque silhouette with split branch tips.
     h=span(5.12,7.621)
-    pipe((0,0,0),(0,h*.863,0),.127,WALNUT,4,.046,False)
-    for j in range(5):
-        start=.112+j*.163
-        n=12
-        tip=add((.014,h*min(1.03,start+.386),.041))
-        row=[]
-        for i in range(n):
-            a=2*pi*i/n+j*2.393
-            dist=h*(1-.151*j)*(.211 if i%2 else .139)*span(.761,1.174)
-            row.append(add((cos(a)*dist,h*(start+span(-.052,.058)),sin(a)*dist)))
-        for i in range(n):face([row[i-1],tip,row[i]],TINT,True)
+    pipe((0,0,0),(0,h*.975,0),.127,WALNUT,4,.046,False)
+    slot=68
+    for j in range(7 if compact else 10):
+        y=.126+j*(.127 if compact else .084)
+        count=3 if compact else 4
+        for i in range(count):
+            a=2*pi*i/count+j*2.393+span(-.192,.192)
+            dist=h*(1-(.122 if compact else .085)*j)*.264*span(.881,1.165)
+            bough((0,h*y,0),a,dist,span(-.274,.244),span(.487,1.536),.557,slot)
+    for j in range(4):
+        bough((0,h*.846,0),j*2.398,h*.188,span(.682,1.472),.311,.413,slot)
 
 HAY=59
 def hay(k):
@@ -920,7 +974,7 @@ def tractor(k):
     spindle(-.295,1.312,.947,.064,.49,INK)
     spindle(-.295,1.761,.947,.108,.075,RUBBER)
 
-kinds={'tractor':tractor,'hay':hay,'peak':peak,'mesa':lambda k:peak(k,True),'firline':firtop,'rock':rock,'pine':conifer,'spruce':lambda k:conifer(k,True),'tuft':tuft,'maize':maize,'case':suitcase,'cycle':cycle,'skiff':skiff,'pram':pram,'chair':chair,'officechair':officechair,'sofa':seat,'bed':lambda k:seat(k,True),'bench':bench,'table':table,
+kinds={'drift':drift,'tractor':tractor,'hay':hay,'peak':peak,'mesa':lambda k:peak(k,True),'firline':firtop,'rock':rock,'pine':conifer,'spruce':lambda k:conifer(k,True),'tuft':tuft,'maize':maize,'case':suitcase,'cycle':cycle,'skiff':skiff,'pram':pram,'chair':chair,'officechair':officechair,'sofa':seat,'bed':lambda k:seat(k,True),'bench':bench,'table':table,
        'desk':lambda k:table(k,True),'shelf':shelf,'bookcase':lambda k:shelf(k,True),'carton':carton,'stool':stool,
        'crt':crt,'vcr':vcr,'register':register,'phone':phone,'mug':mug,'clock':clock,'lamp':lamp,'plant':plant,
        'bin':binprop,'vendor':vendor,'fan':fan,'rack':rack,'barrel':barrel,'boiler':lambda k:barrel(k,True),
@@ -954,10 +1008,11 @@ def pack(kind,k):
         if tri.area<.00000005:continue
         surface=materials[tri.polygon_index]
         for vi,li in zip(tri.vertices,tri.loops):
-            key=(*coords[vi],*norms[li],surface)
+            slot=surface[vi] if isinstance(surface,dict) else surface
+            key=(*coords[vi],*norms[li],slot)
             if key not in vertices:vertices[key]=len(vertices)
             triangles.append(vertices[key])
-    if os.environ.get('BLEND_SAMPLE')=='1' and k==0:
+    if not compact and os.environ.get('BLEND_SAMPLE')=='1' and k==0:
         ob=bpy.data.objects.new(kind,mesh)
         bpy.context.collection.objects.link(ob)
         pos=list(kinds.keys()).index(kind)
@@ -967,33 +1022,43 @@ def pack(kind,k):
     for vals in vertices:data+=struct.pack('<hhhbbB',*vals)
     data+=struct.pack('<%dH'%len(triangles),*triangles)
     return data,len(triangles)//3
-report={}
-if (dest/'library.json').exists():report=json.loads((dest/'library.json').read_text())
-# Small props travel in one pack. Large or rare props are paged, so a
-# single tractor on the farm doesn't cost a download of 64 tractors.
-pages=json.loads((root/'src/engine/mesh-pages.json').read_text())
-for kind in args or kinds.keys():
-    size=pages.get(kind,64)
-    assert size>0 and 64%size==0
-    data=[]
-    records=[]
-    for k in range(64):
-        b,nt=pack(kind,k)
-        records.append((hashlib.sha256(b).hexdigest(),nt));data.append(b)
-    assert len(set(a for a,n in records))==64,kind
-    total=0
-    current=set()
-    for i in range(0,64,size):
-        name=kind if size==64 else f'{kind}.{i//size}'
-        path=dest/(name+'.mesh.gz')
-        batch=b'DA01'+b''.join(data[i:i+size])
-        path.write_bytes(gzip.compress(batch,compresslevel=8,mtime=0))
-        total+=path.stat().st_size
-        current.add(path)
-    for old in dest.glob(kind+'.*.gz'):
-        if old not in current: old.unlink()
-    report[kind]={'count':64,'triangles':sum(n for h,n in records),'bytes':total}
-    print(kind,report[kind],flush=True)
-if os.environ.get('BLEND_SAMPLE')=='1':
-    bpy.ops.wm.save_as_mainfile(filepath=str(root/'.work/props.blend'))
-(dest/'library.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
+# Compact packets are alternative representations of the same 64 objects.
+# They are never added to the unique-asset count.
+compact_kinds=json.loads((root/'src/engine/compact-kinds.json').read_text())
+only='--compact' in args
+if only:args.remove('--compact')
+for compact in ([True] if only else [False,True]):
+    dest=root/'public'/'geometry'
+    if compact:dest=dest/'compact'
+    dest.mkdir(exist_ok=True)
+    report={}
+    if (dest/'library.json').exists():report=json.loads((dest/'library.json').read_text())
+    # Small props travel in one pack. Large or rare props are paged, so a
+    # single tractor on the farm doesn't cost a download of 64 tractors.
+    pages=json.loads((root/'src/engine/mesh-pages.json').read_text())
+    for kind in args or kinds.keys():
+        if compact and kind not in compact_kinds:continue
+        size=pages.get(kind,64)
+        assert size>0 and 64%size==0
+        data=[]
+        records=[]
+        for k in range(64):
+            b,nt=pack(kind,k)
+            records.append((hashlib.sha256(b).hexdigest(),nt));data.append(b)
+        if not compact:assert len(set(a for a,n in records))==64,kind
+        total=0
+        current=set()
+        for i in range(0,64,size):
+            name=kind if size==64 else f'{kind}.{i//size}'
+            path=dest/(name+'.mesh.gz')
+            batch=b'DA01'+b''.join(data[i:i+size])
+            path.write_bytes(gzip.compress(batch,compresslevel=8,mtime=0))
+            total+=path.stat().st_size
+            current.add(path)
+        for old in dest.glob(kind+'.*.gz'):
+            if old not in current: old.unlink()
+        report[kind]={'count':64,'triangles':sum(n for h,n in records),'bytes':total}
+        print(kind,report[kind],flush=True)
+    if not compact and os.environ.get('BLEND_SAMPLE')=='1':
+        bpy.ops.wm.save_as_mainfile(filepath=str(root/'.work/props.blend'))
+    (dest/'library.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')

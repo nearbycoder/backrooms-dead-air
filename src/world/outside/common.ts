@@ -182,7 +182,9 @@ export function clump(r:Room,x:number,z:number,range:number,n:number,scale=1,y=0
 }
 export function boulder(r:Room,x:number,y:number,z:number,w:number,h:number,d:number,color=0x565354,block=false){
   const a=r.r()*TAU
-  r.model('rock',x,y,z,a,r.r.int(64),[w,h,d],0,0,color)
+  const drift=r.id==='last-train'
+  r.model(drift?'drift':'rock',x,y,z,a,r.r.int(64),[w,h,d],0,0,color)
+  if(drift&&x<0)r.shade(x,z,w*1.47,d*1.54,.356,.026,a)
   if(block)r.block(x,z,w*1.414,d*1.414,y,h+y,a,h<.19)
 }
 export function water(r:Room,y:number){

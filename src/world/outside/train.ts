@@ -204,7 +204,7 @@ function platform(r:Room){
   prop(r,'car',-16.144,21.793,Math.PI+.09)
 }
 export function train(r:Room){
-  ridge(r,12,52,0x8ca3b8)
+  ridge(r,3,12,0x8ca3b8)
   r.ground(-15,0,40.693,72,snow)
   r.ground(-58,0,126.512,192,snow,-.133,false,false,false)
   r.ground(78,0,121,176,snow,-.371,false,false,false)
@@ -213,7 +213,7 @@ export function train(r:Room){
   for(let i=-35;i<=35;i++)stripe(r,3.921,i,.161,.543,white)
   for(let i=0;i<27;i++){
     const a=TAU*i/27,v=r.r.range(81,109)
-    const w=r.r.range(9.6,24.73),h=r.r.range(11.47,36.836)
+    const w=r.r.range(9.6,24.73),h=r.r.range(15.47,42.86)
     r.model('peak',v*Math.sin(a),-1,v*Math.cos(a),TAU*r.r(),r.r.int(64),[w*1.7,h,w*1.644])
     r.model('peak',v*Math.sin(a)*.849,-2,v*Math.cos(a)*.872,TAU*r.r(),r.r.int(64),[w,h*.613,w*1.19])
   }

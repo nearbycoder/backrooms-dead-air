@@ -15,6 +15,21 @@ export async function lightMap(id:string){
   tex.flipY=false;tex.generateMipmaps=false;tex.needsUpdate=true
   return tex
 }
+let sprig:Promise<T.Texture>|undefined
+export function needles(){
+  if(!sprig){
+    sprig=bitmap('materials/sprig.webp').then(image=>{
+      const t=new T.Texture(image)
+      t.flipY=false
+      t.minFilter=T.LinearMipmapLinearFilter
+      t.anisotropy=2
+      t.needsUpdate=true
+      return t
+    })
+    sprig.catch(()=>{sprig=undefined})
+  }
+  return sprig
+}
 export async function surfaces(small:boolean,update:(n:number)=>void){
   let num=0
   const layer=async(normal:boolean)=>{
