@@ -1,3 +1,5 @@
+import {outdoorBed,outdoorEvent,outdoorDetails} from './outdoor-sound'
+import type {EnvironmentSound} from './acoustics'
 import type {Zone,Spot} from '../world/room'
 import {clamp,random,type V} from '../world/math'
 import type {Preferences} from '../ui/config'
@@ -13,8 +15,8 @@ export class Sound {
   noise!:AudioBuffer
   voices:Record<string,Voice>={}
   mode:'menu'|'play'|'silence'='silence'
-  lastRoom?:Zone
-  lastBreath=0
+  outside?:string
+  nextDetail=0
   nextPulse=0
   nextCreak=14
   onCaption?:(text:string)=>void
@@ -82,13 +84,17 @@ export class Sound {
     this.sync()
     if(mode==='menu')this.ambient('yellow',.2,0,0)
   }
-  one(type:OscillatorType|'noise',hz:number,end:number,volume:number,duration:number,pan=0,delay=0,q=1,attack=.009){
+  one(type:OscillatorType|'noise',hz:number,end:number,volume:number,duration:number,pan=0,delay=0,q=1,attack=.009,endPan=pan){
     if(!this.ctx||!this.prefs.audio||this.mode==='silence')return
     const a=this.ctx,t=a.currentTime+delay
     const voice=this.voice(type,hz,q)
     const pitch=type==='noise'?voice.filter.frequency:(voice.source as OscillatorNode).frequency
     pitch.setValueAtTime(hz,t);pitch.exponentialRampToValueAtTime(Math.max(10,end),t+duration)
     voice.pan.pan.value=clamp(pan,-1,1)
+    if(endPan!==pan){
+      voice.pan.pan.setValueAtTime(clamp(pan,-1,1),t)
+      voice.pan.pan.linearRampToValueAtTime(clamp(endPan,-1,1),t+duration)
+    }
     voice.volume.gain.setValueAtTime(0,t)
     voice.volume.gain.linearRampToValueAtTime(volume,t+attack)
     voice.volume.gain.exponentialRampToValueAtTime(.00001,t+duration)
@@ -101,9 +107,16 @@ export class Sound {
     this.one('noise',2330,856,.068,.092)
     this.one('sine',479,289,.017,.098)
   }
-  foot(zone:Zone,hard:number,side:number,wet=false){
+  foot(zone:Zone,hard:number,side:number,wet=false,outside?:string){
     const p=Math.random()*.21+.89,n=clamp(.53+hard*.26,.53,1.7)
-    const soft=['yellow','office','store','hotel'].includes(zone)
+    const natural=outside==='farrow'||outside==='camp'||outside==='innings'
+    const soft=outside?natural||outside==='last-train':['yellow','office','store','hotel'].includes(zone)
+    if(outside==='last-train'||natural){
+      this.one('noise',p*(outside==='last-train'?1846:3467),934,.114*n,.311,side*.16,.031,1.18,.042)
+      this.one('noise',563,216,.14*n,.226,side*.16,.074,.697)
+    }else if(outside==='relay'||outside==='hollow-point'){
+      this.one('triangle',p*261,89,.023*n,.167,side*.153,.038)
+    }
     this.one('sine',p*(soft?116:149),42,.127*n,.219,side*.07)
     this.one('noise',p*(soft?298:454),133,.163*n,.188,side*.1)
     this.one('noise',p*(wet?2260:soft?1149:1872),wet?722:447,(soft?.047:.088)*n,wet?.521:.217,side*.13,.046,.8,.028)
@@ -150,7 +163,7 @@ export class Sound {
     this.one('sine',121,32,.26,1.12,pan)
     for(let i=0;i<3;i++)this.one('triangle',592+i*24,89+i*63,hit?.064:.023,.71,pan,.04*i,1.2,.051)
   }
-  ambient(zone:Zone,reverb:number,time:number,fatigue:number,pressure=0,pan=0,electrical=0,stereo=0){
+  ambient(zone:Zone,reverb:number,time:number,fatigue:number,pressure=0,pan=0,context?:EnvironmentSound){
     const a=this.ctx;if(!a)return
     const t=a.currentTime,wet=zone==='pool',service=zone==='pipes'||zone==='garage',room=zone==='yellow',quiet=zone==='night'||zone==='hotel'
     const v=(name:string,level:number,pos=0)=>{
@@ -158,19 +171,37 @@ export class Sound {
       voice.volume.gain.setTargetAtTime(Math.max(0,level),t,.132)
       voice.pan.pan.setTargetAtTime(clamp(pos,-1,1),t,.081)
     }
+    const {outside,source,neighbor}=context??{}
+    if(this.outside!==outside){
+      this.outside=outside
+      this.nextCreak=time+(outside?6.113:17.511)
+      this.nextDetail=time
+    }
+    v('breath',Math.max(0,(fatigue-.23)*.087)*(.46+.43*Math.sin(time*(2.71+fatigue))),0)
+    this.wet.gain.setTargetAtTime(.04+reverb*.74,t,.41)
+    if(outside&&source){
+      const {pan:pos,amount}=source
+      outdoorBed(v,outside,amount,pos,time)
+      if(this.mode==='play'){
+        if(time>this.nextDetail)this.nextDetail=outdoorDetails(this,outside,amount,pos,time)
+        if(time>this.nextCreak){
+          outdoorEvent(this,outside,amount,pos)
+          this.nextCreak=time+14+22*Math.random()
+        }
+      }
+      return
+    }
     v('base',room?.047:.024)
-    v('hum',(room?.019:quiet?.002:.006)*(1+.19*Math.cos(.51*time)))
+    v('hum',(room?.019:quiet?.002:.006)*(1+.19*Math.cos(.51*time))+.014*(neighbor?.hum??0),neighbor?.hum?neighbor.pan:0)
     v('whine',room?.007:.002,.17)
     v('ground',(service?.056:.023)+pressure*.041)
     v('air',quiet?.011:.022,Math.sin(time*.19)*.25)
-    v('water',wet?.078:service?.007:0,.24)
-    v('pumps',service?.074:.015,-.2)
+    v('water',(wet?.078:service?.007:0)+.061*(neighbor?.water??0),neighbor?.water?neighbor.pan:.24)
+    v('pumps',(service?.074:.015)+.059*(neighbor?.machines??0),neighbor?.machines?neighbor.pan:-.2)
     v('tubes',room?.014:.005,-.12)
-    v('electric',electrical*.057,stereo)
+    v('electric',(source?.amount??0)*.057,source?.pan??0)
     v('danger',pressure*.037,pan)
     v('pulse',pressure*.057,-.24)
-    v('breath',Math.max(0,(fatigue-.23)*.087)*(.46+.43*Math.sin(time*(2.71+fatigue))),0)
-    this.wet.gain.setTargetAtTime(.04+reverb*.74,t,.41)
     if(this.mode!=='play')return
     if(pressure>.12&&t>this.nextPulse){
       this.one('sine',117,52,pressure*.142,.22)

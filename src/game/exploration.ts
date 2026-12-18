@@ -36,7 +36,7 @@ export class Exploration {
   }
   enter(s:Section){
     const plate=this.g.engine.plates.get(s.key)!
-    const deco=new Decorations(plate,this.g.tapes,this.g.reels)
+    const deco=new Decorations(plate,plate.room.postcard?this.g.crossings.photos:this.g.tapes,this.g.reels)
     this.decorations.set(s.key,deco)
     for(const mark of this.marks.get(s.key)||[])this.showMark(s.key,mark)
   }
@@ -186,6 +186,7 @@ export class Exploration {
     if(spot.kind==='phone'){
       g.sound.click()
       if(g.tapes.size===8){
+        g.crossings.close()
         this.shifting={t:0,loading:false,done:false}
         g.sound.ring()
         g.caption('A small voice asks if you can work tomorrow.',3)
@@ -198,6 +199,7 @@ export class Exploration {
     }else{
       const dest=pairLift(g.seed,spot.section,this.pairs)
       if(!dest){g.message('The call button is dead.');return}
+      g.crossings.close()
       this.shifting={t:0,dest,loading:false,done:false}
       g.sound.one('sine',866,863,.091,.933)
       g.sound.one('noise',151,317,.183,1.77,0,.04,1.7,.24)

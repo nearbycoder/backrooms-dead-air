@@ -1,3 +1,4 @@
+import {acoustics} from './acoustics'
 import {restore,forgetRun,saveRun,type Save} from './save'
 import {Crossings} from './crossings'
 import {Hunt} from './hunt'
@@ -220,7 +221,7 @@ export class Session {
     const beforeX=p.x,beforeZ=p.z
     const input=this.controls.sample(dt)
     if(this.paused)return
-    p.move(dt,input,this.world,()=>this.sound.foot(this.current.room.spec.zone,p.crouch?-.48:p.running?2.14:1,Math.floor(p.stride)%2?1:-1,this.world.inWater(p)))
+    p.move(dt,input,this.world,()=>this.sound.foot(this.current.room.spec.zone,p.crouch?-.48:p.running?2.14:1,Math.floor(p.stride)%2?1:-1,this.world.inWater(p),this.current.room.spec.exterior))
     if(!this.fallen&&p.z<CROSSING.z&&Math.abs(p.x)<CROSSING.w/2){
       this.cross();return
     }
@@ -243,10 +244,7 @@ export class Session {
     this.simulate(dt,sec)
     if(this.time-this.lastMix>.081){
       this.lastMix=this.time
-      const nearest=sec.tapes[0]||sec.radios[0]
-      const dx=nearest?nearest.x-p.x:200,dz=nearest?nearest.z-p.z:0
-      const d=Math.hypot(dx,dz)
-      this.sound.ambient(sec.room.spec.zone,sec.room.spec.reverb??.2,this.time,p.fatigue,this.fx.pressure,this.hunt.pan,clamp(1.-d/11),clamp((dx*Math.cos(p.yaw)-dz*Math.sin(p.yaw))/Math.max(.2,d),-1,1))
+      this.sound.ambient(sec.room.spec.zone,sec.room.spec.reverb??.2,this.time,p.fatigue,this.fx.pressure,this.hunt.pan,acoustics(p,this.world,sec))
     }
     if(this.time>this.messageEnd&&$('message').style.opacity!=='0')$('message').style.opacity='0'
     if(this.time>this.captionEnd&&$('subtitle').textContent)$('subtitle').textContent=''

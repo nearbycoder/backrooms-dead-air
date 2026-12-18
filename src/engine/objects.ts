@@ -3,6 +3,7 @@ import {Room,type Spot} from '../world/room'
 import {profiles} from '../world/profiles'
 import {material,light,paint,steel,dark,steelPipe,black,type Finish} from '../world/surfaces'
 import {Batch} from './geometry'
+import {root} from './models'
 import {type Plate} from './plate'
 import {type Signs} from './signs'
 import {type V,add,mul,random,sub,cross,unit,TAU,Q} from '../world/math'
@@ -182,6 +183,7 @@ export class Decorations {
   halo=haloMaterial()
   sprays:T.Points[]=[]
   private own:T.BufferGeometry[]=[]
+  private print?:T.MeshBasicMaterial
   constructor(public plate:Plate,have:ReadonlySet<string>,masters:ReadonlySet<string>=new Set()){
     const {room}=plate
     this.mobile=mobileMaterial(plate)
@@ -192,17 +194,25 @@ export class Decorations {
       m.position.set(p.x,p.y,p.z);m.rotation.y=p.a;m.layers.set(layer)
       this.group.add(m);return m
     }
-    if(room.postcard){
+    if(room.postcard&&!have.has(room.id)){
       const spot=room.postcard
-      const photo=mesh(parts(r=>{
-        r.box(0,0,0,.297,.331,.022,paint(0xfbe9c6))
-        r.box(0,.018,.014,.262,.247,.009,paint(0x3b4043))
-        r.box(0,.062,.022,.259,.153,.005,paint(0x977963))
-        r.box(.05,.081,.026,.069,.069,.007,light(0xffbd65,1.27,0))
-        r.box(0,-.094,.025,.218,.021,.007,light(0xff9d49,2.01,0))
+      const paper=mesh(parts(r=>{
+        r.box(0,0,0,.299,.284,.008,paint(0xfbe9d7))
+        r.box(0,.023,.006,.273,.213,.004,paint(0x302c29))
+        r.box(0,-.103,.006,.16,.003,.003,paint(0x75644a))
       }),spot)
-      const glow=mesh(new T.PlaneGeometry(.641,.641),spot,this.halo,1);glow.position.z+=.016
-      this.beacons.push(photo,glow)
+      paper.position.y-=.133
+      paper.rotateX(-.219)
+      const picture=new T.TextureLoader().load(root+'media/photos/'+room.id+'.webp')
+      picture.colorSpace=T.SRGBColorSpace
+      const mat=this.print=new T.MeshBasicMaterial({map:picture})
+      const g=new T.PlaneGeometry(.264,.198)
+      const print=new T.Mesh(g,mat)
+      print.position.set(0,.023,.009)
+      print.layers.set(1);paper.add(print);this.own.push(g)
+      const glow=mesh(new T.PlaneGeometry(.514,.514),spot,this.halo,1)
+      glow.position.y+=.083
+      this.beacons.push(paper,glow)
     }
     if(!have.has(room.spec.zone))for(const spot of room.tapes){
       const tape=mesh(cassette(),spot)
@@ -254,6 +264,7 @@ export class Decorations {
     this.group.removeFromParent()
     for(const g of this.own)g.dispose()
     for(const pts of this.sprays)(pts.material as T.Material).dispose()
+    this.print?.map?.dispose();this.print?.dispose()
     this.mobile.dispose();this.halo.dispose()
   }
 }

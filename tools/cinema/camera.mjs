@@ -1,0 +1,210 @@
+import {Creature} from '../../src/engine/creature'
+import {Doorway} from '../../src/engine/doorway'
+import {Atlas,makeSection} from '../../src/world/atlas'
+import {buildDestination} from '../../src/world/outside/catalog'
+import {clamp,smooth,mix,random,hash} from '../../src/world/math'
+import {edit,fps} from './edit.mjs'
+import '@fontsource/anton/latin-400.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+
+const {g,fx,decor}=window
+const {sin,cos}=Math
+let monster,opening,shot
+const canvas=document.createElement('canvas')
+const ctx=canvas.getContext('2d',{alpha:false})
+const film=document.createElement('canvas')
+const scratch=film.getContext('2d')
+const print=new Image()
+print.src='/art/print.webp'
+const grain=new Image()
+grain.src='/art/grain.webp'
+const symbol=new Image()
+symbol.src='/mark.svg'
+const mono='"IBM Plex Mono"'
+const title='"Anton"'
+const cream='#f4f0de'
+async function init(){
+  canvas.width=film.width=g.gl.domElement.width
+  canvas.height=film.height=g.gl.domElement.height
+  await Promise.all([document.fonts.load('400 200px '+title),document.fonts.load('500 44px '+mono),print.decode(),grain.decode(),symbol.decode()])
+  if(!document.fonts.check('400 200px '+title))throw Error('Missing title typeface')
+}
+async function setup(name){
+  const s=shot=edit.find(s=>s.name===name)
+  if(monster){monster.dispose();monster=undefined}
+  if(opening){opening.dispose();opening=undefined}
+  Object.assign(fx,{time:0,dt:.016,film:.47,brightness:.952,pressure:0,flash:false,torch:false,fade:0,glitch:0,flicker:1})
+  if(!s.id)return
+  if(name==='door'){
+    for(const d of decor.splice(0))d.dispose()
+    g.clear()
+    const atlas=new Atlas(74)
+    const sec=atlas.at(1,0),door=sec.door
+    await g.insert(sec);g.use(sec.key)
+    opening=new Doorway(g,door)
+    const site=makeSection(buildDestination(door.id),0,0,0,hash(74,1047))
+    opening.link=site.door
+    opening.dest=await g.prepare(site)
+    opening.frames=24
+  }else{
+    await window.view(s.id,...s.from.slice(0,5))
+  }
+  if(s.enemy){
+    const plate=g.active
+    const mat=decor.find(d=>d.plate===plate).mobile
+    monster=new Creature('listener',mat)
+    monster.attach(g.scene)
+  }
+  for(let j=0;j<3;j++)shoot(0,.833)
+}
+function pose(t,local){
+  const perch=shot.name==='waiting'
+  const phase=local*12.82
+  const rage=smooth((t-.219)*1.432)
+  const distance=7.6-6.999*(.57*t+.43*t*t)
+  const x=perch?-.165:.086+.071*sin(phase)
+  const z=perch?2.784:g.camera.position.z-distance
+  const lift=perch?1.579-.317*smooth((t-.801)*5):0
+  monster.place(x,0,z,-.027,lift)
+  monster.pose({time:local+18,phase,speed:perch?.012:4.19,perch:perch?lift/1.579:0,
+    alert:perch?.16+.21*t:rage,attack:perch?0:smooth((t-.68)*3.35),recoil:0,watch:1})
+}
+function shoot(frame,dt=1/fps){
+  const {id,name,from,to,walk,frames,start}=shot
+  if(!id)return
+  const t=clamp(frame/(frames-1))
+  const b=mix(t,smooth(t),.301),local=frame/fps,time=(start+frame)/fps
+  const p=[0,1,2,3,4,5].map(i=>mix(from[i]??(i===4?1.61:0),to[i]??(i===4?1.61:0),b))
+  const cycle=time*(walk||1.26)*Math.PI
+  const scale=walk?walk*.427:.162
+  const [x,z,yaw,pitch,h,roll]=p
+  g.camera.position.set(x+sin(cycle)*.026*scale,h+.027*scale*cos(cycle*2)+.006*scale*sin(.918*time),z)
+  g.camera.rotation.set(pitch+.004*sin(cycle*2)*scale,yaw+.0052*cos(cycle)*scale,roll+.008*sin(cycle*.931)*scale,'YXZ')
+  fx.time=18.35+time;fx.dt=dt
+  fx.torch=shot.enemy===true&&(name==='pursuit'||t>.36)||name==='run'
+  fx.flicker=1
+  fx.glitch=fx.fade=fx.pressure=0
+  if(name==='video')fx.fade=1.-smooth(t*11)
+  if(name==='staff'){
+    fx.glitch=smooth((t-.86)*7.32)*.731
+    fx.fade=smooth((t-.9)*10)
+  }else if(name==='fall'){
+    fx.glitch=(1.-smooth(t*6.33))*.535
+    fx.fade=(1.-smooth(t*11.26))*.879
+  }else if(name==='table')fx.fade=smooth((t-.81)*5.27)
+  else if(name==='basin')fx.fade=1.-smooth(t*8.77)
+  else if(name==='door'||name==='highway'){
+    const f=(name==='door'?1.-t:t)
+    fx.glitch=(1.-smooth(f*9.81))*.318
+    fx.fade=(1.-smooth(f*12.11))*.932
+  }else if(name==='waiting'){
+    fx.pressure=.238
+    fx.flicker=t<.5?.37:.627
+  }else if(name==='pursuit'){
+    fx.flicker=.481+.081*sin(local*42.93);fx.pressure=.3+.69*t
+    fx.glitch=smooth((t-.82)*5.61)*.53
+    fx.fade=smooth((t-.937)*16.)
+  }else if(name==='run')fx.pressure=.62
+  for(const d of decor)d.update(fx.time,false,false)
+  if(monster)pose(t,local)
+  opening?.render(fx)
+  g.render(fx)
+}
+
+function lettering(c,text,x,y,size,space=0,face=mono,color=cream,align='center'){
+  c.font=(face===title?'400 ':'500 ')+size+'px '+face
+  c.letterSpacing=space+'px'
+  c.textAlign=align
+  c.textBaseline='middle'
+  c.fillStyle=color
+  c.fillText(text,x,y)
+}
+function titles(t,final){
+  const c=scratch
+  const s=canvas.width/1920
+  c.setTransform(s,0,0,s,0,0)
+  c.clearRect(0,0,1920,1080)
+  c.save()
+  const zoom=1+.037*t
+  c.translate(960,540)
+  c.scale(zoom,zoom)
+  if(final){
+    lettering(c,'BACKROOMS',0,-22,268,-4,title)
+    lettering(c,'D E A D    A I R',6,171,43,8,mono,'#ffce44')
+  }else{
+    lettering(c,'EIGHT LOST TAPES',0,2,124,2,title)
+  }
+  c.restore()
+  c.globalCompositeOperation='destination-in'
+  c.fillStyle=c.createPattern(print,'repeat')
+  c.fillRect(0,0,1920,1080)
+  c.globalCompositeOperation='source-over'
+  ctx.save()
+  ctx.globalAlpha=final?smooth(14*t)*(1-smooth((t-.8)*5)):smooth(t*7)*(1-smooth((t-.825)*5.72))
+  ctx.drawImage(film,0,0,1920,1080)
+  if(final){
+    ctx.drawImage(symbol,911,206,98,98)
+    ctx.globalAlpha*=smooth((t-.18)*5)
+    lettering(ctx,'PLAY IN YOUR BROWSER',963,895,27,6)
+  }
+  ctx.restore()
+}
+function stamp(frame){
+  const c=ctx
+  const sec=Math.floor(frame/fps)
+  const pad=n=>String(n).padStart(2,'0')
+  c.save()
+  c.globalAlpha=.82
+  c.shadowColor='#100b08'
+  c.shadowBlur=3.6
+  c.shadowOffsetY=1.1
+  if(frame%fps<17){
+    c.fillStyle='#ff4930';c.beginPath();c.arc(113,87,11.2,0,2*Math.PI);c.fill()
+  }
+  lettering(c,'REC',138,86,36,2,mono,cream,'left')
+  lettering(c,'00:00:'+pad(sec)+':'+pad(frame%fps),1812,993,33,1,mono,cream,'right')
+  c.restore()
+}
+function staticFrame(frame,amount){
+  const c=ctx,rand=random(hash(870,frame))
+  c.save()
+  for(let i=0;i<16;i++){
+    c.save()
+    c.translate(-rand()*1520,rand()*1140-191)
+    c.scale(1+rand()*6,1)
+    c.fillStyle=c.createPattern(grain,'repeat')
+    c.globalAlpha=amount*(.45+rand()*.38)
+    c.fillRect(0,0,5000,rand()*89+12)
+    c.restore()
+  }
+  c.restore()
+}
+function capture(frame){
+  const {name,id,frames,start}=shot
+  const t=frame/(frames-1)
+  const n=start+frame
+  const c=ctx,s=canvas.width/1920
+  c.setTransform(s,0,0,s,0,0)
+  c.fillStyle='#090906';c.fillRect(0,0,1920,1080)
+  if(id){
+    shoot(frame)
+    c.drawImage(g.gl.domElement,0,0,1920,1080)
+    stamp(n)
+    if(fx.fade>0||fx.glitch>.3)staticFrame(n,fx.fade*.32+fx.glitch*.19)
+  }else{
+    c.save()
+    c.translate(-(n*79%200),-(n*37%200))
+    c.globalAlpha=.055
+    c.fillStyle=c.createPattern(grain,'repeat')
+    c.fillRect(0,0,2250,1380)
+    c.restore()
+    if(name==='leader'){
+      staticFrame(n,.39*(1.-t))
+      if(t>.09)lettering(c,'▶ PLAY',114,109,46,1,mono,cream,'left')
+    }else if(name==='break'){
+      staticFrame(n,.57*(1.-smooth(t*1.4)))
+    }else titles(t,name==='title')
+  }
+  return canvas.toDataURL('image/jpeg',.985).split(',')[1]
+}
+export {init,setup,capture}

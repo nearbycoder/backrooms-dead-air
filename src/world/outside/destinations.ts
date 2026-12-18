@@ -3,14 +3,14 @@ import {hash,Q,turn} from '../math'
 import {landmarkAt,bathsAt} from '../sites'
 
 export const destinations=[
-  {id:'last-fill',title:'Exit 19',card:'Half a tank',memory:'The clerk gave me this photo as change. That is my car at pump three. I came on foot.'},
+  {id:'last-fill',title:'Exit 19',card:'Half a tank',memory:'The clerk gave me this photo as change. That is my car at pump two. I came on foot.'},
   {id:'hollow-point',title:'Hollow Point',card:'Low tide',memory:'The lighthouse blinks in time with the shop sign. Both go dark for eleven seconds.'},
   {id:'last-train',title:'Winter Transfer',card:'Northbound',memory:'The man at the ticket window said every train is the last train. His window is boarded up.'},
   {id:'farrow',title:'Farrow Field',card:'A good harvest',memory:'My brother is standing in the barn door. He was still a baby when we sold this place.'},
   {id:'relay',title:'Channel Six',card:'Test pattern',memory:'The red light on the transmitter went out. For an instant the whole city was a ceiling of white tiles.'},
   {id:'innings',title:'Sunday League',card:'Extra innings',memory:'Look closely at the empty stand. Every shadow belongs to somebody.'},
   {id:'camp',title:'Copperwood',card:'Visitor register',memory:'The ranger wrote my name on the back of this one. His handwriting is just like mine.'},
-  {id:'bell-square',title:'Bell Square',card:'The next hour',memory:'Eight pictures of places that are gone. In the last one there is a door behind the fountain.'},
+  {id:'bell-square',title:'Bell Square',card:'The next hour',memory:'Eight pictures of places that are gone. When I turn this one over, I can hear water in the paper.'},
 ] as const
 export type Destination=typeof destinations[number]
 export const places=new Map<string,Destination>(destinations.map(d=>[d.id,d]))

@@ -17,7 +17,7 @@ const scenes=[
   ['The Threshold','art/column.webp'],
   ['The Poolrooms','media/pool.webp'],
   ['Pipe Dreams','media/pipes.webp'],
-  ['The Grand Meridian','media/hotel.webp'],
+  ['The Inner Court','media/hotel.webp'],
   ['After Hours Video','media/store.webp'],
 ]
 let current=0

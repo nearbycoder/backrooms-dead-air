@@ -84,6 +84,16 @@ try{
       assert.deepEqual(saved,[id,1,'portal'])
       await page.keyboard.press('Tab')
       await page.waitForSelector('dialog[open]');await photo('log')
+      const cover=page.locator('dialog .entry:has(.print)').first()
+      await cover.locator('summary').click()
+      await cover.locator('img').evaluate(img=>img.decode())
+      for(const width of [390,1280]){
+        await page.setViewportSize({width,height:width===390?844:720})
+        await cover.locator('figure').scrollIntoViewIfNeeded()
+        const valid=await cover.locator('figure').evaluate(el=>el.clientWidth>200&&el.closest('dialog').scrollWidth<=el.closest('dialog').clientWidth+1)
+        assert.ok(valid,'photo clipped at '+width)
+        await photo('print-'+width)
+      }
       await page.click('[data-to=resume]')
     }
     await page.evaluate(async()=>{

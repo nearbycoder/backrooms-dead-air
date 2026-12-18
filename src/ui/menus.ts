@@ -33,6 +33,12 @@ export class Menus {
     })
   }
   hide(){
+    const video=this.content.querySelector('video')
+    if(video){
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    }
     this.modal.close()
     this.page=undefined
     this.content.innerHTML=''
@@ -94,7 +100,7 @@ export class Menus {
         (g.crossings.seen.size?'<h3>Beyond the doors</h3>'+row('Photographs',g.crossings.photos.size+' / 8')+
         '<p>Walk through an open doorway to cross. The signal tracks the photograph first, then the way back.</p>'+
         (g.crossings.photos.size<8&&!g.world.outside?'<div class="tools">'+button('seek',g.exploration.beyond?'Track main signal':'Track a new doorway','play','signal')+'</div>':'')+
-        destinations.map((d,i)=>g.crossings.photos.has(d.id)?'<details class="entry"><summary>0'+(i+1)+'　'+d.card+'<small>'+d.title+'</small></summary><p>'+d.memory+'</p></details>':row('0'+(i+1)+'　'+(g.crossings.seen.has(d.id)?d.title:'Unknown location'),'Missing')).join(''):'')+
+        destinations.map((d,i)=>g.crossings.photos.has(d.id)?'<details class="entry"><summary>0'+(i+1)+'　'+d.card+'<small>'+d.title+'</small></summary><figure class="print"><img width="792" height="594" loading="lazy" alt="'+d.title+'" src="./media/photos/'+d.id+'.webp"><figcaption>'+d.memory+'</figcaption></figure></details>':row('0'+(i+1)+'　'+(g.crossings.seen.has(d.id)?d.title:'Unknown location'),'Missing')).join(''):'')+
         '<h3>Master reels</h3>'+row('Recovered',g.reels.size+' / 8')+
         '<p>Listen for a second signal at the center of eight impossible places. You can go home without these recordings.</p>'+
         (!g.world.outside&&g.reels.size<8?'<div class="tools">'+button('tune',g.exploration.bonus?'Track main signal':'Track master reels','play','signal')+'</div>':'')+
@@ -104,14 +110,22 @@ export class Menus {
       const win=page==='won'
       html=heading(win?'End of tape':'Recording interrupted',win?'You made it out':'Signal lost')+
         '<p>'+(win?g.reels.size===8?'For the first time, the door opens onto daylight. The clock reads 11:01. The shop, and everything inside it, finally goes quiet.':'The bell above the store door rings. It’s closing time again. A new tape slides through the return slot.':g.hunt.last?names[g.hunt.last]+' caught you in '+g.current.room.spec.name+'. '+escapeTip[g.hunt.last]:'The next tape begins back at the video store.')+'</p>'+
-        row('Time recorded',stamp(g.time))+row('Distance',Math.round(g.player.dist)+' m')+row('Sections visited',String(g.studied.size))+row('Encounters survived',String(g.hunt.escaped))+row('Master reels',g.reels.size+' / 8')+row('Tapes recovered',g.tapes.size+' / 8')+
+        row('Time recorded',stamp(g.time))+row('Distance',Math.round(g.player.dist)+' m')+row('Sections visited',String(g.studied.size))+row('Encounters survived',String(g.hunt.escaped))+row('Photographs',g.crossings.photos.size+' / 8')+row('Master reels',g.reels.size+' / 8')+row('Tapes recovered',g.tapes.size+' / 8')+
         '<div class="stack">'+button('play',win?'New run':'Start over','play','play')+button('quit','Main menu')+'</div>'
     }else if(page==='trailer'){
-      html='<h2 id="dialogTitle" hidden>Dead Air trailer</h2><video controls playsinline autoplay preload="metadata" poster="./art/column.webp" src="./media/trailer.mp4"></video>'
+      html='<h2 id="dialogTitle" hidden>Dead Air trailer</h2><video controls playsinline autoplay preload="metadata" poster="./art/column.webp" aria-label="Dead Air gameplay trailer"><track kind="captions" label="English" srclang="en" src="./media/trailer.vtt"></video>'
     }else if(page==='error'){
       html=heading('Signal lost','Could not start')+'<p id="errorText"></p><div class="tools">'+button('quit','Main menu')+button('retry','Try again','play')+'</div>'
     }
     this.content.innerHTML=html
+    if(page==='trailer'){
+      const video=this.content.querySelector('video')!
+      const compact=matchMedia('(max-width: 960px)').matches||(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData
+      video.muted=!f.audio
+      video.volume=f.volume
+      video.src='./media/'+(compact?'trailer-small':'trailer')+'.mp4'
+      if(!f.audio)video.textTracks[0].mode='showing'
+    }
     if(page==='settings')this.bindSettings()
     if(!this.modal.open)this.modal.showModal()
     this.modal.scrollTop=0
