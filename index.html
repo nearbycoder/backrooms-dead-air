@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0c07" />
+  <meta name="description" content="One last shift at the video store. Eight missing tapes. Enter Backrooms: Dead Air, a found-footage survival horror game you can play in your browser." />
+  <meta property="og:title" content="Backrooms: Dead Air" />
+  <meta property="og:description" content="Find the tapes. Follow the hum. Get home. Play a first-person horror game in your browser." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://nearbycoder.github.io/backrooms-dead-air/art/column.webp" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+  <link rel="preload" href="./art/column.webp" as="image" fetchpriority="high" />
+  <title>Backrooms: Dead Air — Play in your browser</title>
+</head>
+<body>
+  <main id="home">
+    <div id="scenes" aria-hidden="true"><img class="scene shown" id="cover" src="./art/column.webp" alt="" fetchpriority="high" /></div>
+    <div class="grade"></div>
+    <div class="noise"></div>
+    <header class="mast">
+      <button class="brand bare" id="about" aria-label="About Dead Air">
+        <svg viewBox="0 0 42 42" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 40V2h40v38h-6V8H7v32zm10 0V12h20v28h-5V17H16v23zm9 0V21h2v19z"/></svg>
+        <span>DEAD AIR</span>
+      </button>
+      <nav aria-label="Game menu">
+        <button id="how" class="bare top-item"><i data-icon="gamepad"></i><span>How to play</span></button>
+        <button id="settings" class="bare top-item"><i data-icon="settings"></i><span>Settings</span></button>
+        <span class="rule"></span>
+        <button class="bare top-item" id="sound" aria-label="Toggle menu sound" aria-pressed="false"><i class="meter"><b></b><b></b><b></b><b></b><b></b></i><span id="soundLabel">Sound off</span></button>
+      </nav>
+    </header>
+    <div class="hero">
+      <div class="genre mono"><span class="dot"></span> Found footage horror</div>
+      <h1 aria-label="Backrooms"><span>BACKROOMS</span></h1>
+      <p id="pitch">Eight lost tapes. A maze that never ends.<br/>Something in the walls that knows your footsteps.</p>
+      <div class="calls">
+        <button id="play" class="cta play"><i data-icon="play"></i><span>Play game</span></button>
+        <button id="trailer" class="cta watch"><i data-icon="movie"></i>Watch trailer</button>
+      </div>
+    </div>
+    <footer class="foot">
+      <span class="headset"><i data-icon="headphones"></i>Headphones recommended</span>
+      <section class="gallery" aria-label="Scene gallery">
+        <div class="scene-meta mono" aria-live="polite"><span id="viewNumber">01</span><span class="meta-rule"></span><span id="viewName">The Threshold</span></div>
+        <div class="scene-controls">
+          <button id="prev" class="bare arrow" aria-label="Previous scene"><i data-icon="left"></i></button>
+          <div id="thumbs"></div>
+          <button id="next" class="bare arrow" aria-label="Next scene"><i data-icon="right"></i></button>
+        </div>
+      </section>
+    </footer>
+  </main>
+  <section id="game" aria-label="Backrooms game" hidden>
+    <canvas id="world" tabindex="-1" aria-label="First-person view"></canvas>
+    <div id="hud" hidden>
+      <div id="readout" class="mono"><span class="dot"></span><span>REC</span><span id="timer">00:00:00</span></div>
+      <div class="tapes mono"><i data-icon="tape"></i><span id="tally">0 / 8</span></div>
+      <div id="stats" class="mono" hidden></div>
+      <div id="reticle"></div>
+      <div class="signal mono" id="signal" hidden></div>
+      <div id="message" aria-live="polite"></div>
+      <div id="subtitle" aria-live="polite"></div>
+      <div id="usePrompt" hidden></div>
+      <div id="breathe" hidden><span></span></div>
+      <div id="dragHelp" hidden>Drag to look around or use the arrow keys</div>
+      <button id="gamePause" class="bare" aria-label="Pause game"><i data-icon="pause"></i></button>
+      <div id="pad" hidden>
+        <div id="stick"><div id="thumb"></div></div>
+        <div class="pad-actions">
+          <button data-pad="torch" aria-label="Flashlight"><i data-icon="torch"></i></button>
+          <button data-pad="signal" aria-label="Track signal"><i data-icon="signal"></i></button>
+          <button data-pad="run" aria-label="Toggle running"><i data-icon="run"></i></button>
+          <button data-pad="duck" aria-label="Crouch"><i data-icon="duck"></i></button>
+          <button data-pad="use" aria-label="Interact"><i data-icon="hand"></i></button>
+        </div>
+        <button data-pad="chalk" aria-label="Mark wall"><i data-icon="mark"></i></button>
+        <button data-pad="log" aria-label="Tape log"><i data-icon="tape"></i></button>
+      </div>
+    </div>
+  </section>
+  <div id="loading" class="overlay" hidden>
+    <div class="load-content">
+      <div class="mono"><span class="dot"></span> <span id="loadLabel">Loading tape</span><span id="percent">0%</span></div>
+      <div class="track"><div id="progress"></div></div>
+      <p id="tip">At closing time, take the last return through the staff door.</p>
+      <button class="bare mono" id="cancelLoad">Back to menu</button>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="dialogTitle">
+    <div class="panel">
+      <button id="closeModal" aria-label="Close" class="bare"><i data-icon="close"></i></button>
+      <div id="content"></div>
+    </div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <noscript>This game needs JavaScript and WebGL 2. Please enable JavaScript to play.</noscript>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

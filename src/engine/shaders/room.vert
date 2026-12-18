@@ -1,0 +1,65 @@
+in vec2 lux;
+in vec3 tint;
+in vec4 surface;
+in vec4 response;
+uniform sampler2D uBake;
+uniform float uTime;
+uniform float uHeight;
+uniform float uBounce;
+uniform mat4 uWorldRoom;
+uniform bool uMobileProp;
+out vec3 vP;
+out vec3 vN;
+out vec3 vLocal;
+out vec3 vLocalN;
+out vec3 vIrradiance;
+out vec2 vUv;
+out vec2 vMap;
+out vec3 vTint;
+out vec4 vSurface;
+out vec4 vResponse;
+vec3 pointLight(int x,int y,int z,int offset) {
+    int k=x+16*(z+y*16);
+    vec3 a=texelFetch(uBake,ivec2(k%512,k/512+offset),0).rgb;
+    return a*a*4.0;
+}
+vec3 lightSlice(ivec3 p,ivec3 t,vec3 f,int y,int start) {
+    return mix(mix(pointLight(p.x,y,p.z,start),pointLight(t.x,y,p.z,start),f.x),
+               mix(pointLight(p.x,y,t.z,start),pointLight(t.x,y,t.z,start),f.x),f.z);
+}
+vec3 trilinearLight(vec3 at,int start){
+    vec3 f=clamp(vec3((at.x+12.)/1.5-.5,5.*(at.y-.18)/(min(9.,uHeight)-.36),(at.z+12.)/1.5-.5),
+                 vec3(0),vec3(15,5,15));
+    ivec3 p=ivec3(f), t=min(p+1,ivec3(15,5,15));f=fract(f);
+    return mix(lightSlice(p,t,f,p.y,start),lightSlice(p,t,f,t.y,start),f.y);
+}
+void main(){
+    vec3 vertex=position;
+    if(response.x==19.){
+        float theta=.131*uTime;
+        float r=sin(uTime*1.17+.76*position.y+position.x*.36);
+        vertex.xz=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*position.xz;
+        vertex.y+=.438*r;
+        vertex.xz+=.116*r;
+    }
+    if(response.x==18.)vertex.x+=.029*sin(uTime*1.723+position.y*.781+position.z*1.53);
+    vec4 world=modelMatrix*vec4(vertex,1.);
+    vP=world.xyz;
+    vN=normalize(mat3(modelMatrix)*normal);
+    vLocal=uMobileProp?(uWorldRoom*world).xyz:position;
+    vLocalN=uMobileProp?mat3(uWorldRoom)*vN:normal;
+    vUv=uv;
+    vMap=lux;
+    vTint=tint;
+    vSurface=surface;
+    vResponse=response;
+    vIrradiance=vec3(0);
+    if(lux.x<0. && response.w<.01){
+        vec3 at=vLocal+vLocalN*.35;
+        int start=textureSize(uBake,0).y/2;
+        vec3 direct=trilinearLight(at,0);
+        vec3 indirect=trilinearLight(at,start);
+        vIrradiance=direct*(1.09+.94*vN.y)+indirect*(.96+.24*vN.y)*uBounce;
+    }
+    gl_Position=projectionMatrix*viewMatrix*world;
+}

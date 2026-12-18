@@ -1,0 +1,147 @@
+import * as T from 'three'
+import type {Room} from '../world/room'
+import {SIZE} from '../world/room'
+import {Q,linear,type V,unit} from '../world/math'
+import {structure,Batch,debris,shadowBatch} from './geometry'
+import {lightMap} from './textures'
+import type {Signs} from './signs'
+import {uniforms} from './optics'
+import vertexShader from './shaders/room.vert?raw'
+import fragmentShader from './shaders/room.frag?raw'
+import type {Preset} from './quality'
+export interface Maps {albedo:T.DataArrayTexture,normal:T.DataArrayTexture,signs:Signs}
+export type Placement={key:string,x:number,z:number,turn:number,seed:number,room:Room,links?:Room}
+export const vector=(p:V)=>new T.Vector3(...p)
+export const shadowMaterial=new T.ShaderMaterial({
+  glslVersion:T.GLSL3,vertexShader:`
+    in vec3 uvAlpha;
+    out vec3 local;
+    void main(){local=uvAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`
+    in vec3 local;out vec4 result;
+    void main(){
+      float d=dot(local.xy,local.xy);
+      result=vec4(.012,.009,.004,local.z*(1.-smoothstep(0.,1.,d))*exp(-1.78*d));
+    }`,
+  transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,polygonOffset:true,polygonOffsetFactor:-1
+})
+export type Template=Awaited<ReturnType<typeof buildTemplate>>
+export async function buildTemplate(r:Room,signs:Signs){
+  const baked=lightMap(r.id)
+  const {shell,trim,panes}=structure(r,signs)
+  const shade=shadowBatch(r),grit=debris(r,signs)
+  const map=await baked
+  const spec=r.spec
+  const hasWet=r.rects.some(f=>f.m.wet>.24)||spec.water!==undefined
+  return {room:r,shell,trim,panes,shade,grit,map,hasWet,dispose(){
+      for(const g of [shell,trim,panes,shade,grit])g.dispose()
+      map.dispose();map.image.close?.()
+    }}
+}
+export class Plate {
+  scene=new T.Scene()
+  inv=new T.Matrix4()
+  near:T.Mesh
+  grit:T.Mesh
+  shade:T.Mesh
+  details:T.Mesh[]=[]
+  props:T.Mesh
+  base:T.Mesh
+  glazing?:T.ShaderMaterial
+  shader:T.ShaderMaterial
+  sun:T.Vector3
+  day:T.Vector3
+  haze:T.Vector3
+  sunMatrix=new T.Matrix4()
+  sunJoined=0
+  sunTarget?:T.WebGLRenderTarget
+  cube?:T.WebGLCubeRenderTarget
+  secondCube?:T.WebGLCubeRenderTarget
+  secondProbe=new T.Vector3()
+  distance=0
+  probe=new T.Vector3()
+  lamps=Array.from({length:8},()=>new T.Vector4())
+  localCamera=new T.Vector3()
+  get room(){return this.place.room}
+  constructor(public place:Placement,public data:Template,maps:Maps,assets:T.BufferGeometry){
+    const {x,z,turn,seed,room}=place
+    const {spec}=room
+    this.scene.position.set(x*SIZE,0,z*SIZE);this.scene.rotation.y=turn*Q
+    this.scene.updateMatrixWorld(true);this.inv.copy(this.scene.matrixWorld).invert()
+    const sun=vector(unit(spec.sun||[0,1,0]))
+    this.sun=sun.clone().transformDirection(this.scene.matrixWorld)
+    this.day=vector(spec.daylight||[0,0,0])
+    this.haze=vector(linear(spec.tint)).multiplyScalar(.142)
+    const u=uniforms({
+      uPlayback:null,uAlbedo:maps.albedo,uNormal:maps.normal,uSigns:maps.signs.tex,uBake:data.map,
+      uHeight:room.h,uBounce:1,uGain:.98,uPass:0,uSeed:(seed%533)*.211,uFlicker:1,uTime:0,uLevel:2,uFog:spec.fog,uViewFog:spec.fog,uViewHaze:this.haze,uRange:36,uHaze:this.haze,
+      uWorldRoom:this.inv,uLocalSun:sun,uSun:this.sun,uDay:this.day,uGlass:new T.Vector4(...(spec.glass||[0,0,0,0])),
+      uLamps:this.lamps,uMobileProp:false,uWorn:Number(room.worn),uDepthPool:spec.depth??0,uWaterLine:spec.water??0,uPool:Number(spec.zone==='pool'),
+      uSunMatrix:this.sunMatrix,uSunDepth:null,uSunMap:0,uMotionMatrix:new T.Matrix4(),uMotionDepth:null,uMotionMap:0,
+      uTorchDepth:null,uTorchMatrix:new T.Matrix4(),uTorchOrigin:new T.Vector3(),uBounceGrid:null,uGridOrigin:new T.Vector3(),uTorchGI:0,uFlash:0,
+      uMirrorMatrix:new T.Matrix4(),uMirror:null,uMirrorLine:0,uMirrorPower:0,uCube:null,uProbe:this.probe,uCubePower:0,uCube2:null,uProbe2:this.secondProbe,uSecond:0,
+    })
+    this.shader=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:u,vertexShader,fragmentShader,side:T.DoubleSide})
+    const mesh=(g:T.BufferGeometry,mat=this.shader)=>{
+      const m=new T.Mesh(g,mat)
+      m.matrixAutoUpdate=false
+      if(g.index?.count)this.scene.add(m)
+      return m
+    }
+    this.base=mesh(data.shell)
+    this.near=mesh(data.trim)
+    this.props=mesh(assets)
+    if(data.panes.index?.count){
+      this.glazing=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:u,vertexShader,fragmentShader,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true})
+      const panes=mesh(data.panes,this.glazing)
+      panes.layers.set(1)
+      panes.renderOrder=3
+    }
+    if(place.links){
+      const batch=new Batch()
+      for(const rect of place.links.rects)batch.rect(rect,maps.signs,1)
+      const extra=mesh(batch.finish())
+      const shadow=mesh(shadowBatch(place.links),shadowMaterial)
+      shadow.layers.set(1);shadow.renderOrder=1
+      this.details.push(extra,shadow)
+    }
+    this.grit=mesh(data.grit);this.grit.layers.set(1)
+    this.shade=mesh(data.shade,shadowMaterial);this.shade.layers.set(1)
+    this.shade.renderOrder=1
+  }
+  set(data:Record<string,unknown>){
+    const u=this.shader.uniforms
+    for(const key in data)u[key].value=data[key]
+  }
+  update(camera:T.PerspectiveCamera,f:Preset){
+    const p=this.localCamera.copy(camera.position).applyMatrix4(this.inv)
+    const d=Math.hypot(Math.max(0,Math.abs(p.x)-12),Math.max(0,Math.abs(p.z)-12))
+    this.distance=d
+    this.scene.visible=d<f.distance*(this.room.landmark===undefined?1:1.68)
+    this.near.visible=d<Math.min(f.distance*.61,21)
+    this.props.visible=d<(this.room.landmark===undefined?Math.min(f.distance*.81,27):f.distance*1.13)
+    this.grit.visible=d<12
+    this.shade.visible=d<17
+    const g=this.data.grit
+    if(g.index)g.setDrawRange(0,Math.floor(g.index.count*f.grit/6)*6)
+    if(!this.scene.visible)return
+    const list=this.room.lamps.slice()
+    const d2=({p:q}:{p:V})=>(q[0]-p.x)**2+(q[2]-p.z)**2
+    list.sort((l,k)=>d2(l)-d2(k))
+    this.lamps.forEach((v,i)=>{
+      const light=list[i]
+      if(light)v.set(...light.p,light.power*.072)
+      else v.set(0,0,0,0)
+    })
+  }
+  dropGPU(){
+    this.sunTarget?.dispose();this.sunTarget=undefined
+    this.cube?.dispose();this.cube=undefined
+    this.secondCube?.dispose();this.secondCube=undefined
+    this.set({uSunMap:0,uSunDepth:null,uCube:null,uCubePower:0,uCube2:null,uSecond:0})
+  }
+  dispose(){
+    this.dropGPU();this.shader.dispose();this.glazing?.dispose();this.scene.removeFromParent()
+    this.props.geometry.dispose();for(const detail of this.details)detail.geometry.dispose()
+  }
+}

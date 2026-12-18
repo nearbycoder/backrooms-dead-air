@@ -1,0 +1,487 @@
+precision highp sampler2DArray;
+in vec3 vP;
+in vec3 vLocal;
+in vec3 vLocalN;
+in vec3 vN;
+in vec3 vIrradiance;
+in vec2 vUv;
+in vec2 vMap;
+in vec3 vTint;
+in vec4 vSurface;
+in vec4 vResponse;
+out vec4 outColor;
+uniform sampler2DArray uAlbedo;
+uniform sampler2DArray uNormal;
+uniform sampler2D uBake;
+uniform sampler2D uPlayback;
+uniform sampler2D uSigns;
+uniform sampler2D uSunDepth;
+uniform sampler2D uMotionDepth;
+uniform sampler2D uTorchDepth;
+uniform sampler2D uBounceGrid;
+uniform sampler2D uMirror;
+uniform samplerCube uCube;
+uniform samplerCube uCube2;
+uniform vec3 uProbe2;
+uniform float uSecond;
+uniform float uViewFog;
+uniform vec3 uViewHaze;
+uniform float uTime;
+uniform float uBounce;
+uniform float uGain;
+uniform float uHeight;
+uniform float uSeed;
+uniform float uFlicker;
+uniform float uPass;
+uniform float uLevel;
+uniform float uFog;
+uniform float uWaterLine;
+uniform float uDepthPool;
+uniform float uMirrorLine;
+uniform float uRange;
+uniform float uCubePower;
+uniform float uMirrorPower;
+uniform float uFlash;
+uniform float uTorchGI;
+uniform float uSunMap;
+uniform float uMotionMap;
+uniform float uPool;
+uniform float uWorn;
+uniform vec3 uHaze;
+uniform vec3 uSun;
+uniform vec3 uDay;
+uniform vec3 uProbe;
+uniform vec3 uTorchOrigin;
+uniform vec3 uGridOrigin;
+uniform vec4 uGlass;
+uniform vec4 uLamps[8];
+uniform mat4 uSunMatrix;
+uniform mat4 uMotionMatrix;
+uniform mat4 uMirrorMatrix;
+uniform mat4 uTorchMatrix;
+uniform mat4 uWorldRoom;
+uniform vec3 uLocalSun;
+const float PI=3.141592654;
+float sat(float v){return clamp(v,0.,1.);}
+float pow5(float a){return a*a*a*a*a;}
+float hash(vec2 p){
+    vec3 h=fract(p.xyx*.1031);
+    h+=dot(h,h.yzx+33.33);
+    return fract((h.x+h.y)*h.z);
+}
+float noise(vec2 p){
+    vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float grain(vec2 p){
+    return noise(p)*.58+noise(p*2.23+3.14)*.29+noise(p*5.1)*.13;
+}
+float smoothLine(float x,float w,float aa){return 1.-smoothstep(w-aa,w+aa,abs(x));}
+vec3 transmission(vec3 p){
+    if(uGlass.z<=0.||p.y>uGlass.w)return vec3(1);
+    vec2 q=(p.xz+uLocalSun.xz*((uGlass.w-p.y)/uLocalSun.y)-uGlass.xy)/uGlass.z;
+    float r=length(q);if(r>1.)return vec3(1);
+    float a=atan(q.y,q.x),arc=.48+.26*cos(a*8.);
+    if(abs(r-arc)<.018||abs(r-.83)<.015||abs(r-.15)<.02||abs(sin(8.*a))*r<.026)return vec3(.04,.03,.03);
+    if(r<.15||r>.83)return vec3(1,.52,.064);
+    if(r<arc)return vec3(.12,.46,1);
+    return cos(a*8.)<0.?vec3(.08,.9,.61):vec3(1,.135,.22);
+}
+float shadow(sampler2D depth,vec3 p,float bias,float width){
+    vec3 b=p*.5+.5;
+    if(any(lessThan(b,vec3(0)))||any(greaterThan(b,vec3(1))))return 1.;
+    float z=b.z-bias;
+    vec2 px=width/vec2(textureSize(depth,0));
+    if(uLevel<1.)return step(z,texture(depth,b.xy).x);
+    vec2 k=px*vec2(.42,.86);
+    float s=step(z,texture(depth,b.xy+k).x)+step(z,texture(depth,b.xy-k).x);
+    k=vec2(k.y,-k.x);
+    s+=step(z,texture(depth,b.xy+k).x)+step(z,texture(depth,b.xy-k).x);
+    if(uLevel<3.)return s*.25;
+    s+=step(z,texture(depth,b.xy).x)*2.;
+    s+=step(z,texture(depth,b.xy+vec2(px.x*.57,0)).x)+step(z,texture(depth,b.xy-vec2(px.x*.57,0)).x);
+    s+=step(z,texture(depth,b.xy+vec2(0,px.y*.57)).x)+step(z,texture(depth,b.xy-vec2(0,px.y*.57)).x);
+    return s*.1;
+}
+vec3 specular(vec3 N,vec3 V,vec3 L,vec3 f,float rough){
+    vec3 H=normalize(V+L);
+    float nv=max(dot(N,V),.01),nl=max(dot(N,L),0.),nh=max(dot(N,H),.0),vh=max(dot(V,H),0.);
+    float a=max(.035,rough*rough),a2=a*a;
+    float d=nh*nh*(a2-1.)+1.;
+    float k=(rough+1.)*(rough+1.)*.125;
+    float denom=(nv*(1.-k)+k)*(nl*(1.-k)+k);
+    return mix(f,vec3(1),pow5(1.-vh))*(a2*nl)/max(.000005,4.*d*d*denom);
+}
+vec3 gridRead(ivec3 p){
+    return texelFetch(uBounceGrid,ivec2(p.x+p.z*12,p.y),0).rgb;
+}
+vec3 flashlightBounce(vec3 pos){
+    vec3 coord=(pos-uGridOrigin)/vec3(1.22,.82,1.22)+vec3(5.5,3.5,5.5);
+    vec3 edge=min(coord,vec3(11,7,11)-coord);
+    float m=sat(min(min(edge.x,edge.z),edge.y));
+    if(m==0.)return vec3(0);
+    ivec3 i=ivec3(coord);vec3 f=fract(coord);
+    vec3 a=mix(mix(gridRead(i),gridRead(i+ivec3(1,0,0)),f.x),
+               mix(gridRead(i+ivec3(0,1,0)),gridRead(i+ivec3(1,1,0)),f.x),f.y);
+    i.z+=1;
+    vec3 b=mix(mix(gridRead(i),gridRead(i+ivec3(1,0,0)),f.x),
+               mix(gridRead(i+ivec3(0,1,0)),gridRead(i+ivec3(1,1,0)),f.x),f.y);
+    return mix(a,b,f.z)*m;
+}
+vec3 probeDirection(vec3 direction){
+    vec3 d=mat3(uWorldRoom)*direction;
+    vec3 limit=mix(vec3(-12.,0.,-12.),vec3(12.,uHeight,12.),step(vec3(0),d));
+    vec3 times=(limit-vLocal)/(d+vec3(.00001));
+    float t=max(.1,min(times.x,min(times.y,times.z)));
+    return vP+direction*t-uProbe;
+}
+vec3 fresnelEnv(vec3 N,vec3 V,vec3 f,float rough,float wet,float water){
+    float nv=sat(dot(N,V));
+    vec3 R=reflect(-V,N);
+    vec3 env=uHaze*.024;
+    if(uCubePower>.0&&uPass<.5){
+        vec3 dir=probeDirection(R);
+        vec3 nearby=textureLod(uCube,dir,rough*5.).rgb;
+        if(uSecond>.0){
+            vec3 other=textureLod(uCube2,dir+uProbe-uProbe2,rough*5.).rgb;
+            float d=distance(vP,uProbe),e=distance(vP,uProbe2);
+            nearby=mix(nearby,other,smoothstep(-5.,5.,d-e)*uSecond);
+        }
+        env=mix(env,nearby,uCubePower);
+    }
+    if(uMirrorPower>.0&&uPass<.5&&vN.y>.9&&abs(vP.y-uMirrorLine)<.36){
+        vec4 p=uMirrorMatrix*vec4(vP,1.);
+        vec2 coord=p.xy/p.w*.5+.5;
+        vec2 warp=N.xz*(.017+.036*water)/max(.55,nv);
+        float mask=sat(min(min(coord.x,1.-coord.x),min(coord.y,1.-coord.y))*19.);
+        vec3 image=textureLod(uMirror,clamp(coord+warp,.005,.995),rough*3.7).rgb;
+        env=mix(env,image,uMirrorPower*mask*max(wet,1.-smoothstep(.29,.64,rough)));
+    }
+    return env*mix(f,max(vec3(1.-rough),f),pow5(1.-nv))*(1.-.54*rough);
+}
+float wave(vec2 x){
+    float t=uTime;
+    return sin(dot(x,vec2(2.7,4.1))+t*.94)*.38+sin(dot(x,vec2(-4.7,3.3))+t*1.34)*.28
+         + sin(dot(x,vec2(9.3,-6.7))-t*1.93)*.17+noise(x*3.3+t*.13)*.38;
+}
+void main(){
+    if(uPass==1.&&(vP.y<=uMirrorLine+.006||vResponse.x==9.))discard;
+    vec3 baseN=normalize(vN)*(gl_FrontFacing?1.:-1.);
+    vec3 V=cameraPosition-vP;
+    float dist=length(V);V/=max(.0001,dist);
+    vec3 localNormal=normalize(vLocalN);
+    vec3 axis=abs(localNormal);
+    vec2 tex=axis.y>max(axis.x,axis.z)?vec2(vLocal.x,-vLocal.z):
+             (axis.z>axis.x?vLocal.xy:vec2(-vLocal.z,vLocal.y));
+    int style=int(vResponse.x+.5);
+    float metal=vResponse.y;
+    float rough=vSurface.z;
+    float wet=0.;
+    float water=style==9?1.:0.;
+    vec3 col=vTint;
+    if(style==17){
+        float grain=hash(floor(vUv*vec2(541,284))+floor(uTime*14.));
+        vec2 uv=vUv+vec2(.0014*sin(vUv.y*461.+uTime*3.64),0.);
+        vec3 past=texture(uPlayback,uv).rgb;
+        float lum=dot(past,vec3(.2126,.7152,.0722));
+        float scan=.86+.14*sin(vUv.y*1341.+uTime*7.42);
+        vec3 film=mix(past,vec3(lum),.71)*vec3(.77,.86,1.)*2.19;
+        outColor=vec4((film+.031+.067*grain)*scan,1.);
+        return;
+    }
+    if(style==13){
+        float glass=grain(vUv*vec2(15,7));
+        float sky=smoothstep(.015,.27,vUv.y);
+        col*=mix(vec3(1.,.85,.61),vec3(.84,.93,1.),sky)*(.6+.54*glass);
+        outColor=vec4(col*vResponse.w,1.);
+        return;
+    }
+    if(style==11){
+        vec3 glass=transmission(vLocal-vec3(0,.001,0));
+        float glassNoise=noise(vLocal.xz*9.)*.24+.88;
+        outColor=vec4(glass*glassNoise*(glass.r+glass.g+glass.b<.23?.8:2.61),1.);
+        return;
+    }
+    if(vSurface.x<.01&&baseN.y>.96)tex=vP.xz;
+    vec2 rep=tex/vSurface.y+vec2(uSeed*.47,.29*uSeed)*step(.1,vSurface.x);
+    vec3 albedo=texture(uAlbedo,vec3(rep,vSurface.x)).rgb;
+    vec3 maps=texture(uNormal,vec3(rep,vSurface.x)).rgb;
+    vec2 b=(maps.rg*2.-1.)*vSurface.w;
+    float aa=clamp(max(fwidth(tex.x),fwidth(tex.y)),.0002,.2);
+    float grain1=grain(tex*.79+uSeed*step(.1,vSurface.x));
+    float grain2=noise(tex*3.51+uSeed*step(.1,vSurface.x));
+    float stain=grain1*.73+.27*grain2;
+    float joint=0.;
+    float occlusion=1.;
+    col*=pow(max(albedo,vec3(.02))*(255./166.),vec3(1.7));
+    rough=clamp(rough+.26*(maps.b-.58),.065,1.);
+    if(style==20){
+        float paint=texture(uSigns,vUv).r;
+        if(paint<.34+.27*grain2+.17*noise(tex*61.))discard;
+        col=mix(col,vTint,.5)*(.66+.46*grain1);
+    }else if(style==21){
+        vec2 q=vUv;
+        float stain=grain(vec2(q.x*26.+.24*noise(q*5.),q.y*1.57)+uSeed);
+        float k=pow(1.-min(1.,abs(q.x-.5)*2.),.32)*pow(q.y,.49);
+        if(stain*k<.243+.161*noise(q*21.))discard;
+        col*=.61+1.14*stain;
+    }else if(style==18){
+        float leaves=grain(tex*16.4+vLocal.y*.34)*.73+noise(tex*37.)*.27;
+        if(leaves<.449)discard;
+        col*=.37+1.86*smoothstep(.461,.797,leaves);
+        rough=.94;
+        b+=(vec2(grain2,leaves)-.56)*.541;
+    }else if(style==7&&axis.y>.9){
+        vec2 q=fract(mat2(.5,-.5,.5,.5)*tex/.73)-.5;
+        float radius=length(q),alpha=atan(q.y,q.x);
+        float flower=smoothLine(radius-.132-.064*cos(alpha*6.),.017,.008+aa);
+        float border=smoothLine(abs(q.x)+abs(q.y)-.487,.014,.008+aa);
+        float diamond=smoothLine(abs(q.x)+abs(q.y)-.323,.005,.005+aa);
+        float gold=sat(flower+.78*border+.57*diamond);
+        col=mix(col,vec3(.46,.259,.085),gold*.74)*(.81+.38*stain);
+    }else if(style==1||style==7){
+        // Faded raised print, misregistered seams, damp under the coving.
+        vec2 cell=tex*vec2(7.15,6.8);
+        cell.x+=mod(floor(cell.y),2.)*.5;
+        vec2 q=fract(cell)-.5;
+        float motif=0.;
+        if(style==1){
+            float arc=q.y-abs(q.x)*.94;
+            float leaf=1.-smoothstep(.018,.098,abs(arc+.19));
+            float tip=(1.-smoothstep(.21,.43,abs(q.x)))*smoothstep(.012,.095,abs(q.x));
+            motif=tip*(leaf+.61*(1.-smoothstep(.014,.061,abs(arc+.414))))+.47*smoothLine(q.x,.012,.011)*smoothLine(q.y+.12,.29,.08);
+        }else{
+            vec2 l=abs(q);
+            motif=(1.-smoothstep(.021,.059,abs(length(l-vec2(.15))-.165)))*.79+smoothLine(l.x+l.y-.42,.033,.019);
+        }
+        float baked=mix(motif,.24,smoothstep(.012,.061,aa));
+        float seam=smoothLine(fract(tex.x/.545+.005*grain2)-.5,.002,aa*1.7);
+        col*=vec3(1.)-vec3(.21,.27,.29)*baked*(.8+.56*stain);
+        float drip=noise(vec2(tex.x*23.,tex.y*1.6)+uSeed);
+        float damp=(1.-smoothstep(.0,.69,vP.y))*smoothstep(.4,.78,stain+.14*drip);
+        damp+=smoothstep(uHeight-.57,uHeight,vP.y)*smoothstep(.51,.85,grain1+.17*drip)*.52;
+        float torn=smoothstep(.55,.77,drip*.37+stain*.66+.19*noise(tex*12.))*(1.-smoothstep(.11,.46,vP.y));
+        col=mix(col,vec3(.6,.5,.28),torn*.63);
+        col*=vec3(1.)-vec3(.39,.48,.51)*damp;
+        col*=(.847+.283*stain)*(1.-.246*seam);
+        b.x+=seam*.12;
+    }else if(style==2){
+        vec2 panel=tex/.6,cell=fract(panel)-.5;
+        vec2 d=.5-abs(cell);
+        float edge=min(d.x,d.y)*.6;
+        float line=1.-smoothstep(.009-aa*.4,.011+aa,edge);
+        float groove=1.-smoothstep(.012-aa,.017+aa,edge);
+        float tone=hash(floor(panel)+uSeed);
+        float pin=hash(floor(tex*255.));
+        float damage=smoothstep(.55,.8,grain1+.08*grain2);
+        col*=mix(.86,1.08,tone)*(1.-.49*damage)*mix(.72,1.04,smoothstep(.03,.21,pin));
+        col=mix(col,col*.48,groove);
+        col=mix(col,vTint*vec3(.53,.55,.56),line*.85);
+        b+=(d.x<d.y?vec2(sign(cell.x),0):vec2(0,sign(cell.y)))*(groove-line)*.54;
+    }else if(style==3||style==8){
+        float size=style==3?.158:.768;
+        vec2 tile=tex/size;
+        vec2 ip=floor(tile);
+        vec2 q=fract(tile)-.5;
+        vec2 d=(.5-abs(q))*size;
+        float cell=hash(ip+uSeed);
+        float edge=min(d.x,d.y);
+        float chip=smoothstep(.7,.925,noise(tex*84.)*.71+.29*cell);
+        float line=.002+.005*chip;
+        float grout=1.-smoothstep(line-aa*.49,line+.0009+aa*.61,edge);
+        float rim=1.-smoothstep(.001,.006+aa,edge);
+        joint=grout;
+        col*=.9+.16*cell;
+        col=mix(col,vec3(.21,.222,.194),grout*.79);
+        rough=mix(rough+.11*(cell-.5),.85,grout);
+        b+=(d.x<d.y?vec2(sign(q.x),0):vec2(0,sign(q.y)))*(rim-grout)*.22;
+        b+=vec2(hash(ip)-.5,cell-.5)*.019;
+        float waterline=1.-smoothstep(.06,.23,abs(vP.y-uWaterLine-.028*(grain2-.5)));
+        col*=1.-.19*waterline*float(axis.y<.1)*grain1;
+        if(uWorn>.5){
+            float band=1.-smoothstep(.11,.84,abs(vLocal.y+.393+grain1*.32));
+            float seep=grain(vec2(tex.x*1.52,tex.y*.471)+uSeed);
+            float scale=grain(ip*.169+uSeed);
+            float missing=smoothstep(.746,.781,scale*.87+cell*.128+band*.218);
+            float rust=smoothstep(.47,.92,seep+.133*noise(tex*vec2(37,1.74)));
+            vec3 under=texture(uAlbedo,vec3(tex*.681,13)).rgb;
+            col=mix(col,vec3(.167,.125,.096)*under*(.74+.38*cell),missing);
+            col*=mix(vec3(1.),vec3(.642,.461,.322),rust*(.17+.82*band));
+            col*=1.-.226*band*grain1;
+            rough=mix(rough,.907,missing);
+            b+=missing*(under.xy-.5)*.623;
+        }
+    }else if(style==6){
+        vec2 q=fract(tex/.457)-.5;
+        float line=smoothLine(q.y+q.x*.42-.14,.018,.008)+smoothLine(q.x-.26,.01,.007);
+        col=mix(col,vec3(.137,.247,.237),line*.39);
+        col=mix(col,vec3(.48,.196,.068),smoothLine(length(q+vec2(.1,.17))-.051,.008,.009)*.58);
+    }else if(style==10){
+        col=vTint*pow(texture(uSigns,vUv).rgb,vec3(2.2));
+        b=vec2(0);
+    }else if(style==12){
+        vec2 uv=vUv;
+        float fluting=sin(uv.y*471.)*.067*sin(uv.x*1009.)+.85;
+        float ends=smoothstep(.0,.052,min(uv.x,1.-uv.x));
+        col=vTint*mix(.54,1.,ends)*fluting*(.74+.26*abs(sin(uv.y*PI*2.)));
+    }else if(style==15){
+        float band=fract(vUv.y*126.);
+        float signal=hash(floor(vUv*vec2(431.,326.)+uTime*15.));
+        col=vTint*(.34+.58*signal+.23*band+.21*step(.947,fract(uTime*.23+vUv.y)));
+    }
+    if(vSurface.x<.01){
+        vec3 pile=texture(uAlbedo,vec3(rep*4.1,0)).rgb;
+        col=mix(vTint,col,.64)*(.57+.43*pile+.246*grain1);
+        col*=1.-smoothstep(.58,.78,stain)*.285;
+        b+=(pile.rg-.64)*.44;
+    }
+    if(vMap.x>=0.&&abs(vLocalN.y)<.08){
+        occlusion*=.67+.33*smoothstep(0.,.28,vLocal.y);
+        occlusion*=.82+.18*smoothstep(0.,.15,abs(uHeight-vLocal.y));
+    }else if(vMap.x<0.&&vP.y<.46)occlusion*=.45+.55*smoothstep(0.,.39,vP.y);
+    if(vResponse.z>0.&&baseN.y>.92){
+        float p=grain(tex*.48+uSeed)*.75+.25*noise(tex*2.56);
+        wet=smoothstep(.775-vResponse.z*.61,.819-vResponse.z*.61,p);
+        col*=1.-.23*wet;
+        b*=1.-.92*wet;
+        rough=mix(rough,.081+.046*grain2,wet);
+    }
+    if(water>.5){
+        if(uWaterLine<0.){
+            float poolMask=grain(vLocal.xz*.58+vec2(3.8,1.65))+.06*noise(vLocal.xz*7.86);
+            if(poolMask<.531)discard;
+        }
+        float a=wave(vLocal.xz);
+        b=vec2(wave(vLocal.xz+vec2(.032,0))-a,wave(vLocal.xz+vec2(0,.032))-a)*.281;
+        wet=1.;rough=.071;
+        // Trace the refracted view to the tiled bottom before evaluating its glaze.
+        float depth=uDepthPool>0.?uDepthPool:uWaterLine<0.?.116:max(.05,uWaterLine);
+        vec3 path=refract(-V,normalize(vec3(b.x,1.,b.y)),.7519);
+        vec2 floorP=vLocal.xz+(mat3(uWorldRoom)*path).xz*depth/max(.12,-path.y);
+        vec2 t=floorP/.161;
+        vec2 j=abs(fract(t)-.5);
+        float grout=smoothstep(.47-aa*1.2,.493+aa*1.2,max(j.x,j.y));
+        float discoloration=hash(floor(t));
+        float focus=sin(9.74*wave(floorP*1.16)+1.21*sin(floorP.y*3.57));
+        vec3 tile=mix(vec3(.158,.486,.547),vec3(.043,.114,.125),grout*.71);
+        col=tile*(.64+.17*discoloration+.21*focus*focus);
+        if(uDepthPool>0.){
+            float laneX=abs(mod(floorP.x+8.5,2.975)-1.4875);
+            float stripe=max(smoothLine(laneX,.103,.026)*smoothLine(floorP.y,6.5,.031),
+                             smoothLine(laneX,.565,.025)*smoothLine(abs(floorP.y)-6.44,.075,.021));
+            col=mix(col*vec3(.73,1.16,1.07),vec3(.006,.047,.08),stripe*.95);
+            float distWall=min(5.95-abs(floorP.x+2.55),7.5-abs(floorP.y));
+            col=mix(col,vec3(.05,.37,.397)*(1.-grout*.5),1.-smoothstep(-.08,.04,distWall));
+            if(!gl_FrontFacing)col=mix(vec3(.049,.227,.236),vec3(.608,.918,1.),focus*.25+.52);
+        }else if(uGlass.z>0.){
+            // The tesserae are laid below the surface, so the rosette moves
+            // in parallax with the glass above, in addition to the ripples.
+            vec2 pos=(floor(floorP/.071)+.5)*.071;
+            float radius=length(pos),angle=atan(pos.y,pos.x);
+            float petal=2.21+1.74*cos(angle*8.);
+            float line=max(smoothLine(radius-petal,.087,.032),smoothLine(radius-4.129,.08,.035));
+            vec3 pigment=mix(vec3(.88,.79,.59),vec3(.022,.143,.196),float(radius<petal));
+            if(radius<.621||radius>4.392&&radius<4.697)pigment=vec3(.733,.341,.065);
+            if(radius>4.802)pigment=vec3(.39,.567,.575);
+            vec2 mortar=abs(fract(floorP/.071)-.5);
+            float edge=smoothstep(.43,.516,max(mortar.x,mortar.y));
+            col=mix(col,mix(pigment,vec3(.736,.392,.115),line)*(.888+.087*focus-.39*edge),.83);
+        }else if(uWaterLine<0.){
+            float lane=1.-smoothstep(.094,.12,abs(floorP.x-3.44*round(floorP.x/3.44)));
+            col*=mix(vec3(.69,.73,.67),vec3(.1,.15,.158),lane);
+            b*=.22;
+        }
+        b*=1.32+.23*wave(floorP*.39);
+    }
+    vec3 T=normalize(cross(abs(baseN.y)>.8?vec3(0,0,-1):vec3(0,1,0),baseN));
+    vec3 N=normalize(baseN+T*b.x+cross(baseN,T)*b.y);
+    vec3 direct=vIrradiance;
+    float sunlit=.9;
+    if(vMap.x>=0.){
+        vec4 sky=texture(uBake,vMap);
+        vec3 indirect=texture(uBake,vMap+vec2(0,.5)).rgb;
+        direct=(sky.rgb*sky.rgb+indirect*indirect*uBounce)*4.;
+        sunlit=sat((sky.a-.498)*2.);
+    }
+    float flicker=uFlicker*(1.+.004*sin(uTime*83.+uSeed));
+    direct*=uGain*flicker;
+    if(vSurface.x<.01&&style==0&&vMap.x>=0.){
+        float rim=1.-smoothstep(0.,1.32,12.-max(abs(vLocal.x),abs(vLocal.z)));
+        direct=mix(direct,(vec3(.055,.042,.024)+uBounce*vec3(.159,.103,.036))*flicker,rim);
+    }
+    vec3 gloss=vec3(0);
+    vec3 f=mix(vec3(mix(.035,.021,wet)),vTint,metal);
+    if(dot(uDay,uDay)>.0){
+        if(uSunMap>.5){
+            vec3 p=(uSunMatrix*vec4(vP+baseN*.014,1.)).xyz;
+            sunlit=shadow(uSunDepth,p,.00048,1.08);
+        }
+        if(uMotionMap>.5)sunlit*=shadow(uMotionDepth,(uMotionMatrix*vec4(vP+baseN*.022,1.)).xyz,.0011,1.02);
+        vec3 beam=uDay*transmission(vLocal)*sunlit;
+        direct+=beam*max(dot(uSun,N),0.);
+        gloss+=beam*specular(N,V,uSun,f,rough);
+    }
+    if(uPool>.5){
+        float caustic=pow(sat(.52+.43*sin(6.1*wave(vLocal.xz+vP.y*.4))+.13*cos(9.*wave(vLocal.zx*.7))),5.);
+        direct*=vec3(.86,1.,1.025)*(1.+caustic*.58*(1.-smoothstep(.1,1.3,vP.y)));
+    }
+    if(uLevel>=1.&&rough<.8&&dist<19.){
+        for(int j=0;j<8;j++){
+            vec3 d=uLamps[j].xyz-vLocal;
+            float d2=max(.1,dot(d,d));
+            if(uLamps[j].w==0.||d2>81.)continue;
+            vec3 L=transpose(mat3(uWorldRoom))*d*inversesqrt(d2);
+            gloss+=specular(N,V,L,f,max(rough,.28))*uLamps[j].w/(d2+1.)*sat(L.y+.25)*flicker;
+        }
+    }
+    if(uFlash>0.&&dist<24.){
+        vec4 q=uTorchMatrix*vec4(vP+baseN*.012,1.);
+        vec3 p=q.xyz/max(.001,q.w);
+        float r=length(p.xy);
+        if(r<1.&&q.w>0.){
+            vec3 to=uTorchOrigin-vP;
+            float d2=max(.068,dot(to,to));
+            vec3 L=to*inversesqrt(d2);
+            float spot=(.71*exp(-5.7*r*r)+.29*(1.-smoothstep(.58,.989,r))+.056*smoothLine(r-.58,.024,.056));
+            float vis=shadow(uTorchDepth,p,.00018+.00045*(1.-sat(dot(baseN,L))),1.31);
+            vec3 energy=vec3(1.,.954,.849)*spot*vis*uFlash*23./(d2+.66);
+            direct+=energy*sat(dot(N,L));
+            gloss+=energy*specular(N,V,L,f,rough);
+        }
+        if(uTorchGI>.5&&uBounce>.0)direct+=flashlightBounce(vP+baseN*.21)*uFlash*uBounce;
+    }
+    if(rough<.8)gloss+=fresnelEnv(N,V,f,rough,wet,water);
+    if(water>.5){
+        direct*=1.-.62*pow5(1.-sat(dot(V,N)));
+        gloss*=1.27;
+    }
+    vec3 result=col*direct*occlusion*(1.-.62*metal)+gloss;
+    if(uDepthPool>0.&&vLocal.x<3.4&&vLocal.y<-.05&&abs(vLocal.z)<7.51){
+        float beam=wave(vLocal.xz+vec2(.52,.16)*vLocal.y);
+        float ridge=1.-smoothstep(.016,.23,abs(beam+.32*sin(vLocal.x*6.82+uTime)));
+        float optical=min(1.,dist*.14);
+        result=result*mix(vec3(.83,1.,1.),vec3(.14,.729,.81),optical)*(.91+.71*ridge)+vec3(.004,.133,.157)*optical;
+    }
+    if(vResponse.w>0.)result+=col*vResponse.w*flicker;
+    // Integrate the fragment's room only up to the portal the sightline uses.
+    // The rest of the segment sees the local mixture at the viewer's eye.
+    vec2 ray=(mat3(uWorldRoom)*V).xz;
+    vec2 extent=mix(vec2(-12.),vec2(12.),step(vec2(0),ray));
+    vec2 exitDist=(extent-vLocal.xz)/(ray+vec2(1e-7));
+    float inside=clamp(min(exitDist.x,exitDist.y),0.,dist);
+    float outer=(dist-inside)*uViewFog;
+    float path=inside*uFog+outer;
+    float haze=1.-exp(-pow(path,1.8)*.51);
+    float farFade=smoothstep(uRange*.76,uRange,dist);
+    vec3 air=mix(uHaze,uViewHaze,outer/max(.0001,path));
+    result=mix(mix(result,air,haze),uViewHaze,farFade);
+    float alpha=1.;
+    if(style==22){
+        float fresnel=pow5(1.-abs(dot(V,baseN)));
+        vec2 margin=.5-abs(vUv-.5);
+        float seal=1.-smoothstep(.011,.03,min(margin.x,margin.y));
+        alpha=.207+.49*fresnel+.287*seal;
+        result=vec3(.014,.298,.342)*(.85+.19*wave(vLocal.zy))+gloss*2.81+vec3(.03,.048,.041)*seal;
+    }
+    outColor=vec4(clamp(result,vec3(0),vec3(48)),alpha);
+}

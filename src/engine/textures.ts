@@ -1,0 +1,47 @@
+import * as T from 'three'
+import {LAYERS} from '../world/surfaces'
+import {root} from './models'
+async function bitmap(file:string,size?:number){
+  const response=await fetch(root+file)
+  if(!response.ok)throw new Error('Missing image '+file)
+  const blob=await response.blob()
+  const opts:ImageBitmapOptions={premultiplyAlpha:'none',colorSpaceConversion:'none'}
+  if(size)Object.assign(opts,{resizeWidth:size,resizeHeight:size,resizeQuality:'high'})
+  return await createImageBitmap(blob,opts)
+}
+export async function lightMap(id:string){
+  const pixels=await bitmap('light/'+id+'.webp')
+  const tex=new T.Texture(pixels)
+  tex.minFilter=tex.magFilter=T.LinearFilter
+  tex.flipY=false;tex.generateMipmaps=false;tex.needsUpdate=true
+  return tex
+}
+export async function surfaces(small:boolean,update:(n:number)=>void){
+  let num=0
+  const layer=async(normal:boolean)=>{
+    const dim=(small?512:1024)/(normal?2:1)
+    const data=new Uint8Array(dim*dim*4*LAYERS.length)
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=dim
+    const ctx=canvas.getContext('2d',{willReadFrequently:true})!
+    const list=LAYERS.map((name,i)=>({name,i}))
+    async function worker(){
+      while(list.length){
+        const {name,i}=list.shift()!
+        const image=await bitmap('materials/'+name+(normal?'-n':'')+'.webp',dim)
+        ctx.drawImage(image,0,0,dim,dim)
+        image.close()
+        data.set(ctx.getImageData(0,0,dim,dim).data,i*dim*dim*4)
+        update(++num/(2*LAYERS.length))
+      }
+    }
+    await Promise.all([worker(),worker(),worker()])
+    const tex=new T.DataArrayTexture(data,dim,dim,LAYERS.length)
+    tex.wrapS=tex.wrapT=T.RepeatWrapping
+    tex.generateMipmaps=true
+    tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
+    tex.anisotropy=small?2:4;tex.needsUpdate=true
+    return tex
+  }
+  const [albedo,normal]=await Promise.all([layer(false),layer(true)])
+  return {albedo,normal}
+}

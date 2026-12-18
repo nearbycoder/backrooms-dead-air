@@ -1,0 +1,364 @@
+import {ExtendedDisplay} from './display'
+import {Dust} from './dust'
+import {Projector} from './projector'
+import {furniture} from './props'
+import * as T from 'three'
+import {Optics,FullPass,target,type FrameFX} from './optics'
+import {type Placement,Plate,buildTemplate,type Template,type Maps} from './plate'
+import {Signs} from './signs'
+import {surfaces} from './textures'
+import {presets,qualitySize,initialLevel,Adaptive} from './quality'
+import bounce from './shaders/bounce.frag?raw'
+import {SIZE} from '../world/room'
+import {clamp,smooth} from '../world/math'
+const up=new T.Vector3(0,1,0)
+const matrix=(cam:T.Camera,mat=new T.Matrix4())=>mat.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+const basicDepth=new T.ShaderMaterial({
+  glslVersion:T.GLSL3,side:T.DoubleSide,colorWrite:false,
+  vertexShader:`in vec4 response;
+    void main(){
+      bool glass=response.x==9.||response.x==11.||response.x==13.;
+      gl_Position=glass?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(position,1.);
+    }`,
+  fragmentShader:`out vec4 color;void main(){color=vec4(0);}`,
+})
+const rsm=new T.ShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,vertexShader:`
+  in vec3 tint;in vec4 response;
+  out vec3 albedo;
+  void main(){albedo=tint*float(response.w<.1);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`in vec3 albedo;out vec4 color;void main(){color=vec4(albedo,1.);}`})
+export interface RenderFX extends FrameFX {torch:boolean,bounce:boolean,flicker:number}
+export class Engine {
+  gl:T.WebGLRenderer
+  scene=new T.Scene()
+  camera=new T.PerspectiveCamera(69,1,.045,106)
+  plates=new Map<string,Plate>()
+  active?:Plate
+  cache=new Map<string,Promise<Template>>()
+  loading=new Map<string,number>()
+  maps!:Maps
+  optics:Optics
+  display:ExtendedDisplay
+  projector=new Projector()
+  dust=new Dust()
+  hdr:boolean
+  auto=true
+  level=initialLevel()
+  adaptive=new Adaptive()
+  width=1
+  height=1
+  materials=new Set<T.ShaderMaterial>()
+  torchCam=new T.PerspectiveCamera(65,1,.055,24)
+  torchRT=target(512,512,false,true)
+  torchVP=new T.Matrix4()
+  torchInv=new T.Matrix4()
+  gridOrigin=new T.Vector3()
+  gi:FullPass
+  grid:T.WebGLRenderTarget
+  mirror:T.WebGLRenderTarget
+  alternate?:T.WebGLRenderTarget
+  secondVP=new T.Matrix4()
+  air=new T.Vector3()
+  zero=new T.Vector3()
+  gaze=new T.Vector3()
+  mirrorCam=new T.PerspectiveCamera()
+  mirrorVP=new T.Matrix4()
+  motion=target(768,768,false,true)
+  motionVP=new T.Matrix4()
+  lightCam=new T.OrthographicCamera(-16,16,16,-16,.05,68)
+  frame=0
+  skipAdaptive=false
+  onQuality?:()=>void
+  get q(){return presets[this.level]}
+  constructor(public canvas:HTMLCanvasElement){
+    const gl=this.gl=new T.WebGLRenderer({canvas,powerPreference:'high-performance',alpha:false,antialias:false,stencil:false,depth:true,preserveDrawingBuffer:false})
+    gl.autoClear=true;gl.info.autoReset=false
+    gl.outputColorSpace=T.SRGBColorSpace
+    this.hdr=gl.extensions.has('EXT_color_buffer_float')||gl.extensions.has('EXT_color_buffer_half_float')
+    this.display=new ExtendedDisplay(canvas)
+    this.optics=new Optics(this.hdr)
+    this.camera.layers.enable(1)
+    this.camera.layers.enable(2)
+    this.grid=target(144,8,this.hdr)
+    this.gi=new FullPass(bounce,{uDepth:null,uColor:null,uInverse:this.torchInv,uVP:this.torchVP,uOrigin:this.torchCam.position,uGrid:this.gridOrigin,uSamples:24})
+    this.mirror=target(32,32,this.hdr,true)
+    this.mirror.texture.generateMipmaps=true;this.mirror.texture.minFilter=T.LinearMipmapLinearFilter
+    this.camera.rotation.order='YXZ'
+    this.scene.add(this.dust.points)
+    this.scene.background=new T.Color(.035,.028,.013)
+  }
+  async init(update:(n:number)=>void=()=>{}){
+    const tex=await surfaces(this.level<2,update)
+    this.maps={...tex,signs:new Signs()}
+  }
+  quality(value:number){
+    const old=this.level
+    this.auto=value<0
+    this.level=this.auto?initialLevel():clamp(value,0,presets.length-1)
+    this.adaptive.clear()
+    if(old!==this.level)for(const p of this.plates.values())p.dropGPU()
+    this.resize()
+  }
+  resize(w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight){
+    const {width,height}=qualitySize(this.level,w,h,window.devicePixelRatio||1,this.gl.capabilities.maxTextureSize)
+    this.width=width;this.height=height
+    this.camera.aspect=w/h
+    this.camera.updateProjectionMatrix()
+    this.gl.setSize(width,height,false)
+    this.optics.resize(width,height)
+    this.torchRT.setSize(this.q.torch,this.q.torch)
+    this.motion.setSize(this.q.torch,this.q.torch)
+    this.mirror.setSize(Math.max(4,Math.ceil(width*this.q.mirror)),Math.max(4,Math.ceil(height*this.q.mirror)))
+    this.alternate?.setSize(this.mirror.width,this.mirror.height)
+    this.onQuality?.()
+  }
+  async template(p:Placement){
+    const id=p.room.id
+    let promise=this.cache.get(id)
+    if(!promise){
+      promise=buildTemplate(p.room,this.maps.signs)
+      this.cache.set(id,promise)
+      promise.catch(()=>this.cache.delete(id))
+    }else{this.cache.delete(id);this.cache.set(id,promise)}
+    return await promise
+  }
+  async insert(p:Placement,stillNeeded:()=>boolean=()=>true){
+    const id=p.room.id
+    this.loading.set(id,(this.loading.get(id)||0)+1)
+    const [data,assets]=await Promise.all([this.template(p),furniture(p.room.models,p.links?p.seed:undefined)]).finally(()=>{
+      const left=(this.loading.get(id)||1)-1
+      if(!left)this.loading.delete(id)
+      else this.loading.set(id,left)
+    })
+    if(!stillNeeded()||this.plates.has(p.key)){assets.dispose();return}
+    const plate=new Plate(p,data,this.maps,assets)
+    this.scene.add(plate.scene)
+    this.plates.set(p.key,plate)
+    return plate
+  }
+  remove(key:string){
+    const p=this.plates.get(key);if(!p)return
+    if(this.active===p)this.active=undefined
+    p.dispose();this.plates.delete(key)
+  }
+  trimCache(){
+    const keep=new Set([...this.plates.values()].map(p=>p.room.id))
+    for(const [id,data] of this.cache){
+      if(this.cache.size<=Math.max(keep.size,this.level<2?12:21))break
+      if(!keep.has(id)&&!this.loading.has(id)){this.cache.delete(id);void data.then(d=>d.dispose(),()=>{})}
+    }
+  }
+  clear(){
+    this.projector.clear()
+    for(const key of this.plates.keys())this.remove(key)
+    this.active=undefined
+  }
+  use(key:string){
+    const plate=this.plates.get(key)
+    if(!plate)return
+    this.active=plate
+
+  }
+  all(values:Record<string,unknown>){
+    for(const p of this.plates.values())if(p.scene.visible)p.set(values)
+    for(const mat of this.materials)for(const k in values)if(mat.uniforms[k])mat.uniforms[k].value=values[k]
+  }
+  setupSun(p:Plate,follow=false){
+    const cam=this.lightCam,center=follow?this.camera.position:p.scene.position
+    const size=follow?9:p.room.spec.zone==='store'?18:17
+    cam.left=cam.bottom=-size;cam.right=cam.top=size
+    cam.position.copy(center).addScaledVector(p.sun,32)
+    cam.lookAt(center);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+    cam.layers.set(follow?2:0)
+    return cam
+  }
+  sunlight(p:Plate){
+    if(!p.room.spec.sun||p.sunTarget&&p.sunJoined===p.room.context.length)return
+    const joined:Plate[]=[]
+    for(const context of p.room.context)for(const other of this.plates.values()){
+      if(other.room.id===context.id&&other.place.x===p.place.x+context.x&&other.place.z===p.place.z+context.z)joined.push(other)
+    }
+    if(p.sunTarget&&p.sunJoined===joined.length)return
+    p.sunJoined=joined.length
+    const cam=this.setupSun(p)
+    matrix(cam,p.sunMatrix)
+    const rt=p.sunTarget??=target(this.q.sun,this.q.sun,false,true)
+    this.gl.setRenderTarget(rt)
+    const auto=this.gl.autoClear
+    for(const plate of [p,...joined]){
+      const visible=plate.scene.visible
+      plate.scene.visible=true
+      plate.scene.overrideMaterial=basicDepth
+      this.gl.render(plate.scene,cam)
+      plate.scene.overrideMaterial=null
+      plate.scene.visible=visible
+      this.gl.autoClear=false
+    }
+    this.gl.autoClear=auto
+    p.set({uSunMap:1,uSunDepth:rt.depthTexture})
+  }
+  movingSun(p:Plate){
+    const cam=this.setupSun(p,true)
+    matrix(cam,this.motionVP)
+    this.scene.overrideMaterial=basicDepth
+    this.gl.setRenderTarget(this.motion);this.gl.render(this.scene,cam)
+    this.scene.overrideMaterial=null
+  }
+  torch(){
+    const {camera:eye,torchCam:cam,torchRT:rt,scene,gl}=this
+    cam.position.copy(eye.position).add(new T.Vector3(.105,-.117,-.042).applyQuaternion(eye.quaternion))
+    cam.quaternion.copy(eye.quaternion)
+    cam.rotateY(.025);cam.rotateX(.02);cam.layers.enable(2);cam.updateMatrixWorld()
+    matrix(cam,this.torchVP);this.torchInv.copy(this.torchVP).invert()
+    scene.overrideMaterial=rsm
+    gl.setRenderTarget(rt);gl.render(scene,cam)
+    scene.overrideMaterial=null
+    if(this.q.bounce>0){
+      this.gridOrigin.copy(cam.position).addScaledVector(cam.getWorldDirection(new T.Vector3()),3.46)
+      this.gi.set({uDepth:rt.depthTexture,uColor:rt.texture,uSamples:this.q.bounce})
+      this.gi.draw(gl,this.grid)
+    }
+  }
+  capture(p:Plate){
+    if(!this.q.probes||p.secondCube)return
+    const again=!!p.cube
+    if(again&&(this.level<2||p.distance>.01||p.probe.distanceTo(this.camera.position)<6.5))return
+    const rt=new T.WebGLCubeRenderTarget(this.q.probes,{type:this.hdr?T.HalfFloatType:T.UnsignedByteType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+    const cube=new T.CubeCamera(.09,32,rt)
+    cube.position.copy(this.camera.position)
+    this.all({uPass:2,uFlash:0})
+    cube.update(this.gl,this.scene)
+    if(again){
+      p.secondCube=rt
+      p.secondProbe.copy(cube.position)
+      p.set({uCube2:rt.texture,uSecond:1})
+    }else{
+      p.cube=rt
+      p.probe.copy(cube.position)
+      p.set({uCube:rt.texture,uCubePower:1})
+    }
+    this.all({uPass:0})
+  }
+  reflect(height:number,destination:T.WebGLRenderTarget,vp:T.Matrix4){
+    const eye=this.camera,cam=this.mirrorCam
+    cam.copy(eye)
+    cam.position.y=height*2-eye.position.y
+    const forward=eye.getWorldDirection(new T.Vector3())
+    forward.y*=-1
+    cam.up.set(0,1,0).applyQuaternion(eye.quaternion);cam.up.y*=-1
+    cam.lookAt(forward.add(cam.position))
+    cam.updateMatrixWorld()
+    matrix(cam,vp)
+    this.all({uPass:1,uMirror:null,uMirrorLine:height,uMirrorPower:0})
+    this.gl.setRenderTarget(destination)
+    this.gl.render(this.scene,cam)
+  }
+  reflections(near:Plate[]){
+    const planes:{height:number,rt:T.WebGLRenderTarget,vp:T.Matrix4}[]=[]
+    for(const plate of near){
+      if(!plate.data.hasWet)continue
+      const height=plate.room.spec.water??0
+      if(this.camera.position.y<=height+.035||planes.some(p=>Math.abs(height-p.height)<.029))continue
+      if(planes.length===0)planes.push({height,rt:this.mirror,vp:this.mirrorVP})
+      else if(plate.distance<4&&this.level>=2){
+        if(!this.alternate){
+          const rt=this.alternate=target(this.mirror.width,this.mirror.height,this.hdr,true)
+          rt.texture.generateMipmaps=true;rt.texture.minFilter=T.LinearMipmapLinearFilter
+        }
+        planes.push({height,rt:this.alternate,vp:this.secondVP})
+        break
+      }
+    }
+    if(!planes.length)return
+    for(const {height,rt,vp} of planes)this.reflect(height,rt,vp)
+    for(const p of this.plates.values()){
+      if(!p.scene.visible)continue
+      const line=p.room.spec.water??0
+      const plane=planes.find(k=>Math.abs(line-k.height)<.029)??planes[0]
+      const edge=plane===planes[0]?9:4
+      const strength=(1-smooth((p.distance-edge*.62)/(edge*.38)))*(1-smooth((Math.abs(plane.height-line)-.04)*4))
+      p.set({uPass:0,uMirror:plane.rt.texture,uMirrorMatrix:plane.vp,uMirrorLine:plane.height,uMirrorPower:strength})
+    }
+  }
+  // Weights depend on geometric distance, independent of which side of a
+  // boundary contains the player's origin. Also used from the reflected eye.
+  neighborhood(){
+    const near:Plate[]=[]
+    let weight=0,fog=0
+    this.air.set(0,0,0)
+    const dir=this.camera.getWorldDirection(this.gaze)
+    for(const plate of this.plates.values()){
+      plate.update(this.camera,this.q)
+      const d=plate.distance
+      if(d<9)near.push(plate)
+      if(d<1.81){
+        const m=smooth(1.-d/1.81)
+        this.air.addScaledVector(plate.haze,m)
+        fog+=m*plate.room.spec.fog;weight+=m
+      }
+      if(plate.scene.visible&&plate.room.spec.sun&&d<9)this.sunlight(plate)
+      if(d>11&&(plate.cube||plate.sunTarget))plate.dropGPU()
+    }
+    const ahead=dir.multiplyScalar(2.1).add(this.camera.position)
+    const pick=(p:Plate)=>Math.max(0,p.distance-.45)+.0071*p.scene.position.distanceTo(ahead)
+    near.sort((a,b)=>pick(a)-pick(b))
+    this.air.divideScalar(Math.max(weight,.001))
+    ;(this.scene.background as T.Color).setRGB(this.air.x,this.air.y,this.air.z)
+    this.all({uViewFog:fog/Math.max(weight,.001),uViewHaze:this.air})
+    return near
+  }
+  render(fx:RenderFX){
+    const p=this.active;if(!p)return
+    if(this.auto&&!this.skipAdaptive){
+      const level=this.adaptive.update(fx.dt,this.level)
+      if(level!==this.level){
+        this.level=level
+        for(const plate of this.plates.values())plate.dropGPU()
+        this.resize()
+      }
+    }
+    this.frame++
+    const {gl,scene,camera,q}=this
+    gl.info.reset()
+    camera.updateMatrixWorld()
+    this.dust.points.visible=false
+    const show=p.room.landmark===6
+    if(!show&&this.projector.texture)this.projector.clear()
+    const near=this.neighborhood()
+    const suns=near.filter(p=>p.sunTarget!==undefined)
+    const sun=suns[0],other=suns[1],shadow=!!sun&&this.level>0
+    if(shadow)this.movingSun(sun)
+    if(fx.torch)this.torch()
+    this.all({uPass:0,uPlayback:this.projector.texture,uTime:fx.time,uLevel:this.level,uRange:q.distance,uFlash:0,uBounce:Number(fx.bounce),uFlicker:fx.flicker,
+      uTorchMatrix:this.torchVP,uTorchDepth:fx.torch?this.torchRT.depthTexture:null,uTorchOrigin:this.torchCam.position,uBounceGrid:fx.torch&&q.bounce?this.grid.texture:null,uGridOrigin:this.gridOrigin,uTorchGI:Number(q.bounce>0),
+      uMotionDepth:shadow?this.motion.depthTexture:null,uMotionMatrix:this.motionVP,uMotionMap:0,uMirrorPower:0})
+    for(const plate of this.plates.values())if(plate.room.landmark!==undefined)plate.set({uRange:q.distance*1.68})
+    if(shadow)for(const plate of suns)if(plate.sun.dot(sun.sun)>.995)plate.set({uMotionMap:1})
+    const probe=near.find(plate=>plate.distance<2.19&&(plate.data.hasWet||plate.room.spec.zone==='store')&&!plate.cube)
+    if(probe)this.capture(probe)
+    else if(p.data.hasWet||p.room.spec.zone==='store')this.capture(p)
+    this.all({uFlash:Number(fx.torch)})
+    if(q.mirror>0)this.reflections(near)
+    this.dust.illuminate(this,fx.time,fx.torch,sun)
+    gl.setRenderTarget(this.optics.scene)
+    gl.render(scene,camera)
+    if(show)this.projector.advance(gl,this.optics.scene,fx.time,this.level<2)
+    const strength=(plate?:Plate)=>plate?plate.day.clone().multiplyScalar(1.-smooth((plate.distance-5.52)/3.48)):this.zero
+    this.optics.render(gl,camera,fx,{uHDR:this.display.ready,
+      uHasSun:!!sun,uSunMap:sun?.sunTarget?.depthTexture??null,uSunVP:sun?.sunMatrix??p.sunMatrix,
+      uSun:sun?.sun??p.sun,uSunPower:strength(sun),uSunCenter:sun?.scene.position??this.zero,
+      uHasSun2:!!other,uSunMap2:other?.sunTarget?.depthTexture??null,uSunVP2:other?.sunMatrix??p.sunMatrix,
+      uSun2:other?.sun??p.sun,uSunPower2:strength(other),uSunCenter2:other?.scene.position??this.zero,
+      uFlash:Number(fx.torch),uTorchMap:fx.torch?this.torchRT.depthTexture:null,uTorchVP:this.torchVP,uAO:q.ao,uSteps:q.volume})
+    if(this.display.ready)this.display.present()
+  }
+  dispose(){
+    this.clear()
+    for(const value of this.cache.values())void value.then(d=>d.dispose())
+    this.cache.clear()
+    for(const rt of [this.grid,this.mirror,this.torchRT,this.motion])rt.dispose()
+    this.alternate?.dispose()
+    this.maps?.normal.dispose();this.maps?.albedo.dispose();this.maps?.signs.tex.dispose()
+    this.display.stop();this.dust.dispose();this.projector.dispose();this.optics.dispose();this.gi.dispose();this.gl.dispose()
+  }
+}

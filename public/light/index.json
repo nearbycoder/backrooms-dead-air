@@ -1,0 +1,1047 @@
+{
+  "store": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "82f7d16111e2"
+  },
+  "threshold": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ac879a6f5b72"
+  },
+  "switchback": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "66acd6650367"
+  },
+  "warren": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "45dd5d6b8d49"
+  },
+  "copy": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "f908c1c71678"
+  },
+  "forest": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "217a58e16743"
+  },
+  "passage": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "4e7bb776f609"
+  },
+  "slip": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c5e3362084b4"
+  },
+  "choir": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0b14ad100aba"
+  },
+  "late": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6d5581256057"
+  },
+  "mirror": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "95b329baf329"
+  },
+  "circulation": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b729118c22db"
+  },
+  "bell": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d10a9181f1e3"
+  },
+  "column": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0cc177223489"
+  },
+  "blur": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d6745065972a"
+  },
+  "east": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "695c4b943e7b"
+  },
+  "canopy": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "8fbfb2e27283"
+  },
+  "tide": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "18ca00c58cbb"
+  },
+  "rose": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "685c6597cd5f"
+  },
+  "basin": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a44ec8741e09"
+  },
+  "basilica": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "5aef85ea1946"
+  },
+  "steam": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "87894a58338c"
+  },
+  "baths": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1b8c3c7b88c8"
+  },
+  "shallows": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d3c623a4294a"
+  },
+  "cistern": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "dedeff7227b5"
+  },
+  "ladder": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6384283e861a"
+  },
+  "waves": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "4f358ed3da3d"
+  },
+  "ballast": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d57a354b1cd8"
+  },
+  "spill": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "147b9d3c2218"
+  },
+  "sink": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b82ec756de9d"
+  },
+  "shore": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "12f08f8ad63c"
+  },
+  "lanes": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "2943045f30f0"
+  },
+  "grotto": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "fc6c3a4b6cdc"
+  },
+  "bays": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0227a911f216"
+  },
+  "receiving": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "baf142135a1a"
+  },
+  "steamworks": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c52f2962e37d"
+  },
+  "boilers": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "3781bf576faa"
+  },
+  "rust": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "65c49034e1dc"
+  },
+  "substation": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "e3681299d527"
+  },
+  "gridlock": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "2f62a1a05744"
+  },
+  "overstay": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "5cc18931a9dd"
+  },
+  "vacancy": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ede5629003a9"
+  },
+  "blankets": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c6d2ebde8a89"
+  },
+  "drydock": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "de8ee64933b3"
+  },
+  "curfew": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0ab8b46e71b4"
+  },
+  "pack": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "39559122488c"
+  },
+  "longterm": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "5ef4037b4551"
+  },
+  "tunnel": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1a90db5d1bd0"
+  },
+  "offload": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "577f8198809b"
+  },
+  "forks": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "99edccf82f44"
+  },
+  "assembly": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b5985ff3da77"
+  },
+  "pilot": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1d166a3e11dd"
+  },
+  "carwash": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "4305f9e02783"
+  },
+  "rupture": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "bcf622dd671b"
+  },
+  "outflow": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a3af3c2801a1"
+  },
+  "service": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0edc4433106a"
+  },
+  "backup": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "289597641455"
+  },
+  "drip": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "dcb1e8704dca"
+  },
+  "intake": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "601c3b6dfd05"
+  },
+  "turns": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "cffe536c9b2c"
+  },
+  "pressure": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "303d59a8d6de"
+  },
+  "cable": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "043a98a73e55"
+  },
+  "isolation": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ef8b6ef2c06f"
+  },
+  "well": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "dc76f1f74def"
+  },
+  "switchgear": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "78a112991a5c"
+  },
+  "meridian": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "79cdadea303e"
+  },
+  "guest": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "80b14c7dafa5"
+  },
+  "keys": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "64766469ebba"
+  },
+  "reception": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "71f464550181"
+  },
+  "mezzanine": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "48da2c5b3e96"
+  },
+  "overtime": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "8501e2b2a419"
+  },
+  "minutes": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "2b037941529f"
+  },
+  "mail": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b92d579e8068"
+  },
+  "waiting": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "352f6fbd37b0"
+  },
+  "sales": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "724ae80eee3c"
+  },
+  "copyroom": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "58426f933ade"
+  },
+  "hold": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "75360bea4ae1"
+  },
+  "conference": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "8fe99aebcbf0"
+  },
+  "blind": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d5b52dda0d9e"
+  },
+  "clerks": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "8ad38840c371"
+  },
+  "board": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ac509a479845"
+  },
+  "partitions": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "3ef49262bc41"
+  },
+  "cubicles": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d6bbad228680"
+  },
+  "answer": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "2b05025c8202"
+  },
+  "breakroom": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "fcda7505c37a"
+  },
+  "collate": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1bc19489cae3"
+  },
+  "wake": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b3607eb2437d"
+  },
+  "velvet": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "3e36d14114db"
+  },
+  "carriages": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "9385c5cbf783"
+  },
+  "linen": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "7695c6d7b20b"
+  },
+  "ballroom": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c4471e7bc7c2"
+  },
+  "parlour": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "144f91c8d115"
+  },
+  "suites": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "80b14c7dafa5"
+  },
+  "twins": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "9bd32a4a6411"
+  },
+  "checkin": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b9e34c7b3a03"
+  },
+  "rest": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a39367744024"
+  },
+  "mirrors": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "bcc02786da74"
+  },
+  "avenue": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ba382e1774f2"
+  },
+  "bus": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "66d5ca9385ce"
+  },
+  "roadwork": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a3beb504764f"
+  },
+  "fountain": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0c1d9f197cf9"
+  },
+  "foodcourt": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "fe9c7665f6ab"
+  },
+  "concourse": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c3baf87d2e48"
+  },
+  "quarters": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "40efb5371222"
+  },
+  "wash": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "85e57f1701b7"
+  },
+  "lockin": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b216da584c9a"
+  },
+  "vacant": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ff5f425e19ab"
+  },
+  "palm": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0b98db3fb84f"
+  },
+  "latefee": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d22899d7351e"
+  },
+  "atrium": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6a49edd65af0"
+  },
+  "clearance": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "166ab3188a49"
+  },
+  "pastel": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "5b4d7c2fbb11"
+  },
+  "matinee": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "7488cf2c79ad"
+  },
+  "concierge": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b025235e0b34"
+  },
+  "closing": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "e7192aff7ec2"
+  },
+  "midway": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "3f1977281979"
+  },
+  "orchard": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "64181b4e48d2"
+  },
+  "stop": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "274df039bbf6"
+  },
+  "heights": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "81e0617c37fe"
+  },
+  "surplus": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1aa37c572c7e"
+  },
+  "lantern": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "7bcc4a5e05c7"
+  },
+  "blacktop": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "bf6ace3c7875"
+  },
+  "row": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "236949d67c3d"
+  },
+  "asleep": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1bbc27003fae"
+  },
+  "signal": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "dd469fe4a664"
+  },
+  "repeater": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "86f4675634b9"
+  },
+  "kitchen": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "2726881313c9"
+  },
+  "porch": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "29a72f108ee0"
+  },
+  "exit": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c07d2cc6174f"
+  },
+  "inversion-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "7947c7773224"
+  },
+  "inversion-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c6f54fcf8d64"
+  },
+  "inversion-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "e43ece4d7141"
+  },
+  "inversion-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6a0e0d776d34"
+  },
+  "inversion-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "562f1174abbc"
+  },
+  "inversion-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "67f2fb6e0b2d"
+  },
+  "inversion-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "84e8400c1995"
+  },
+  "inversion-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c4148ff07fd1"
+  },
+  "inversion-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "8d61b7417452"
+  },
+  "flyover-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "00d9c202b275"
+  },
+  "flyover-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b96a8d8cd297"
+  },
+  "flyover-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "612546d4874d"
+  },
+  "flyover-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "fa3fbff98e05"
+  },
+  "flyover-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "67c8d9947b29"
+  },
+  "heart-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0911df9803fb"
+  },
+  "heart-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "f541f2948832"
+  },
+  "heart-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b29ed3b9156f"
+  },
+  "heart-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0e36fe36ab8d"
+  },
+  "heart-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "37c1fdf4ed7b"
+  },
+  "heart-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "89935c40110a"
+  },
+  "heart-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "06f54e6c7d2a"
+  },
+  "heart-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d40328b4f43d"
+  },
+  "heart-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d8491c489cdd"
+  },
+  "exchange-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "5bcf9b6d8169"
+  },
+  "exchange-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "87202bb2ee6a"
+  },
+  "exchange-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a1be915a35b1"
+  },
+  "exchange-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "97e19ac05652"
+  },
+  "exchange-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "34f85a3dd1ee"
+  },
+  "exchange-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "25fa44e919fa"
+  },
+  "exchange-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ce7cdc1ad7f2"
+  },
+  "exchange-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "7923150bde24"
+  },
+  "exchange-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ebaa19f51566"
+  },
+  "court-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "ad63c11eecfc"
+  },
+  "court-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "923b6266d7be"
+  },
+  "court-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "da4909e993c1"
+  },
+  "court-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a8cb5dc3992e"
+  },
+  "court-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "cc712f01e531"
+  },
+  "court-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "b901d4429c33"
+  },
+  "court-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "a06c6e8a9f15"
+  },
+  "court-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "51651358dc28"
+  },
+  "court-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "cf4fb63c7320"
+  },
+  "cathedral-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1de6e1514e29"
+  },
+  "cathedral-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "dfb23b6252ea"
+  },
+  "cathedral-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "3c64a9c59ae8"
+  },
+  "cathedral-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "5e793fc3469f"
+  },
+  "cathedral-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "36306f85016f"
+  },
+  "cathedral-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "618920345b41"
+  },
+  "cathedral-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "9a1bc53db4ee"
+  },
+  "cathedral-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "4d7e4a90a699"
+  },
+  "cathedral-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "f50b518c91ba"
+  },
+  "screen-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c33d1098fd23"
+  },
+  "screen-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "1ed404ba685a"
+  },
+  "screen-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d8865ed9aeda"
+  },
+  "screen-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "42401fe45fa8"
+  },
+  "screen-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6657a2556ea3"
+  },
+  "screen-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c8459e1d0f09"
+  },
+  "screen-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "7b42d258cce9"
+  },
+  "screen-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c8313d223977"
+  },
+  "screen-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6e9afaddf608"
+  },
+  "still-0": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "de2d717adda6"
+  },
+  "still-1": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "638f73988a4d"
+  },
+  "still-2": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "e74a1149d964"
+  },
+  "still-3": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "25fa87f5116f"
+  },
+  "still-4": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "2a3500bc8274"
+  },
+  "still-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "3ddfe8f9d401"
+  },
+  "still-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "6946983d0c9d"
+  },
+  "still-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "d2d3b93c9f8d"
+  },
+  "still-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c579213989d0"
+  },
+  "flyover-5": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "af0bf30f2f88"
+  },
+  "flyover-6": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "f70d0ebb5577"
+  },
+  "flyover-7": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "27950fd2484b"
+  },
+  "flyover-8": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "faf6f5afe8af"
+  },
+  "morrow": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "c18ebc985df8"
+  },
+  "dry-hall": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "98a3c6cde175"
+  },
+  "works-yard": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0d6b8c0f0d05"
+  },
+  "filtration": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "e603f0890ce0"
+  },
+  "lockers-east": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "0ec13ded74ac"
+  },
+  "washroom": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "33ea3faa655f"
+  },
+  "deep-end": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "bda8d2d4d0ce"
+  },
+  "lantern-bath": {
+    "samples": 768,
+    "bounces": 5,
+    "sha": "4e6bda025aef"
+  }
+}
