@@ -2,12 +2,14 @@
   "store": {
     "samples": 768,
     "bounces": 5,
-    "sha": "d25af0f81d26"
+    "sha": "537168d8d84c",
+    "swing": "08fd37a88e43"
   },
   "threshold": {
     "samples": 768,
     "bounces": 5,
-    "sha": "58dbec3f8bea"
+    "sha": "b3ee59e6f19f",
+    "swing": "446531dc439d"
   },
   "switchback": {
     "samples": 768,

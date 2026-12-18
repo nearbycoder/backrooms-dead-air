@@ -2,7 +2,6 @@ import * as T from 'three'
 import { rubblePatches, flakesPerCluster, clusters, type RubblePatch } from '../world/rubble'
 import type { Room } from '../world/room'
 import vertexShader from './shaders/flake.vert?raw'
-import fragmentShader from './shaders/room.frag?raw'
 import type { Preset } from './quality'
 
 // Per-group instancing advances the patch attribute once per entire pile.
@@ -50,7 +49,7 @@ export class Rubble {
       uniforms: shader.uniforms,
       side: T.DoubleSide,
       vertexShader,
-      fragmentShader,
+      fragmentShader: shader.fragmentShader,
     })
     this.groups = levels.map((level) => group(level, this.mat))
     for (const item of this.groups) scene.add(item.mesh)

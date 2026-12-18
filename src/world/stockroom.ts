@@ -41,3 +41,8 @@ export function storefront(offset: number, angle = 0): Obstacle {
     step: false,
   }
 }
+
+// A header maps eight-pixel blocks in the main atlas to strips of square
+// samples. Each square includes a one-pixel gutter for bilinear filtering.
+export const swingMap = { step: 6, block: 8, columns: 12, header: 96 }
+export const swings = (id: string) => id === 'store' || id === 'threshold'

@@ -25,6 +25,7 @@ With the development server running, these commands exercise individual parts of
 node tests/site.mjs
 node tests/smoke.mjs
 node tests/stockroom.mjs
+node tests/swing.mjs
 node tests/lift.mjs
 node tests/return.mjs
 node tests/first-run.mjs
@@ -89,6 +90,8 @@ OMP_NUM_THREADS=12 npm run bake
 ```
 
 The first command targets specific rooms. The second checks the full library. A digest of the tracer and scene input skips up-to-date maps. Rebuilding everything takes hours on a multicore CPU. A preview can use smaller `SPP` and `BOUNCES` with `FORCE=1`. Run a normal bake again to restore release quality before committing.
+
+Use `npm run bake -- store threshold` after changing either side of the staff door. The two rooms share geometry in the tracer. Each has a closed-door base map and a separate lossless file in `public/light/hinge/` for the moving light. The tests check the input hashes, block addresses, filtering borders, neutral closed position and both directions of travel.
 
 ### Surface maps and cover
 

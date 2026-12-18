@@ -4,6 +4,8 @@ import sharp from 'sharp'
 import { builders } from '../../src/world/outside/catalog'
 import { catalog } from '../../src/world/catalog'
 import { exportScene } from './scene'
+import { swingInputs, writeSwing } from './swing'
+import { swings } from '../../src/world/stockroom'
 const dir = '.work/bake'
 fs.mkdirSync(dir, { recursive: true })
 fs.mkdirSync('public/light', { recursive: true })
@@ -16,38 +18,51 @@ execFileSync(
 const spp = Number(process.env.SPP ?? 768),
   bounces = Number(process.env.BOUNCES ?? 5)
 const selected = process.argv.slice(2)
-const queue = selected.length ? selected : [...catalog,'service-car', ...Object.keys(builders)]
+const queue = selected.length ? selected : [...catalog, 'service-car', ...Object.keys(builders)]
 const manifest = 'public/light/index.json'
-const times: Record<string, { samples: number; bounces: number; sha: string }> = fs.existsSync(
-  'public/light/index.json',
-)
-  ? JSON.parse(fs.readFileSync('public/light/index.json', 'utf8'))
-  : {}
+const times: Record<string, { samples: number; bounces: number; sha: string; swing?: string }> =
+  fs.existsSync('public/light/index.json')
+    ? JSON.parse(fs.readFileSync('public/light/index.json', 'utf8'))
+    : {}
 
 for (const id of queue) {
   const { data, width, height, sha } = exportScene(id)
   const old = times[id]
+  const sweep = swings(id) ? swingInputs(id) : undefined
   const base = dir + '/' + id,
     out = 'public/light/' + id + '.webp'
   if (
     old?.sha === sha &&
+    old?.swing === sweep?.hash &&
+    (!sweep || fs.existsSync('public/light/hinge/' + id + '.webp')) &&
     old.samples >= spp &&
     old.bounces >= bounces &&
     fs.existsSync(out) &&
     !process.env.FORCE
   )
     continue
-  fs.writeFileSync(base + '.room', data)
-  process.stdout.write(id + ' ')
-  execFileSync(
-    dir + '/trace-' + process.pid,
-    [base + '.room', base + '.rgba', String(spp), String(bounces)],
-    {
-      env: { ...process.env, OMP_NUM_THREADS: process.env.OMP_NUM_THREADS ?? '20' },
-      stdio: 'inherit',
-    },
-  )
-  const buffer = fs.readFileSync(base + '.rgba')
+  function run(data: string, label: string, digest: string) {
+    const cache = dir + '/hinge-' + digest + '-' + spp + '-' + bounces + '.rgba'
+    if (sweep && fs.existsSync(cache) && !process.env.FORCE) return fs.readFileSync(cache)
+    fs.writeFileSync(base + '.room', data)
+    process.stdout.write(label + ' ')
+    execFileSync(
+      dir + '/trace-' + process.pid,
+      [base + '.room', base + '.rgba', String(spp), String(bounces)],
+      {
+        env: { ...process.env, OMP_NUM_THREADS: process.env.OMP_NUM_THREADS ?? '20' },
+        stdio: 'inherit',
+      },
+    )
+    const bytes = fs.readFileSync(base + '.rgba')
+    if (sweep) fs.writeFileSync(cache, bytes)
+    return bytes
+  }
+  const buffer = run(data, id, sha)
+  if (sweep) {
+    const frames = sweep.scenes.map(({ data, sha }, n) => run(data, id + ' hinge ' + n, sha))
+    await writeSwing(id, frames, width, height)
+  }
   // The fourth channel is static sun visibility. Never premultiply RGB by it.
   const img = sharp(buffer, { raw: { width, height: height * 2, channels: 4 } }).webp({
     lossless: true,
@@ -58,7 +73,7 @@ for (const id of queue) {
   await img.toFile(tmp)
   fs.renameSync(tmp, out)
   if (fs.existsSync(manifest)) Object.assign(times, JSON.parse(fs.readFileSync(manifest, 'utf8')))
-  times[id] = { samples: spp, bounces, sha }
+  times[id] = { samples: spp, bounces, sha, swing: sweep?.hash }
   fs.writeFileSync(dir + '/index-' + process.pid + '.json', JSON.stringify(times, null, 2) + '\n')
   fs.renameSync(dir + '/index-' + process.pid + '.json', manifest)
 }

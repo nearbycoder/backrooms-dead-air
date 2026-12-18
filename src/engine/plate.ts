@@ -13,9 +13,18 @@ import { structure, Batch, debris, shadowBatch } from './geometry'
 import { lightMap, needles } from './textures'
 import type { Signs } from './signs'
 import { uniforms } from './optics'
-import vertexShader from './shaders/room.vert?raw'
-import fragmentShader from './shaders/room.frag?raw'
+import { stock, swingMap, swings } from '../world/stockroom'
+import roomVertex from './shaders/room.vert?raw'
+import roomFragment from './shaders/room.frag?raw'
+import hinge from './shaders/hinge.glsl?raw'
 import type { Preset } from './quality'
+const lighting = hinge
+  .replaceAll('HINGE_BLOCK', swingMap.block + '.0')
+  .replaceAll('HINGE_COUNT', 1 + 2 * swingMap.step + '.0')
+  .replaceAll('HINGE_HEADER', swingMap.header + '.0')
+  .replaceAll('HINGE_COLUMNS', swingMap.columns + '.0')
+const vertexShader = roomVertex.replace('#include <hinge>', lighting)
+const fragmentShader = roomFragment.replace('#include <hinge>', lighting)
 export interface Maps {
   albedo: T.DataArrayTexture
   normal: T.DataArrayTexture
@@ -59,6 +68,18 @@ export async function buildTemplate(r: Room, signs: Signs) {
   const shade = shadowBatch(r),
     grit = debris(r, signs)
   const [map, sprig] = await baked
+  let disposed = false
+  // Optional. A slow or missing patch map must never hold up the start.
+  const swing: { texture?: typeof map } = {}
+  if (swings(r.id))
+    void lightMap('hinge/' + r.id)
+      .then((tex) => {
+        if (disposed) {
+          tex.image.close?.()
+          tex.dispose()
+        } else swing.texture = tex
+      })
+      .catch(() => {})
   const spec = r.spec
   const hasWet = r.rects.some((f) => f.m.wet > 0.24) || spec.water !== undefined
   return {
@@ -70,9 +91,13 @@ export async function buildTemplate(r: Room, signs: Signs) {
     shade,
     grit,
     map,
+    swing,
     hasWet,
     dispose() {
       for (const g of [shell, trim, panes, shade, grit]) g.dispose()
+      disposed = true
+      swing.texture?.dispose()
+      swing.texture?.image.close?.()
       map.dispose()
       map.image.close?.()
     },
@@ -152,6 +177,9 @@ export class Plate {
       uNormal: maps.normal,
       uSigns: maps.signs.tex,
       uBake: data.map,
+      uSwing: null,
+      uDoorFrame: -1,
+      uFirstHall: room.id === 'threshold',
       uFire: spec.exterior === 'camp',
       uRadius: spec.exterior ? 36 : 12,
       uHeight: room.h,
@@ -266,6 +294,14 @@ export class Plate {
     })
     this.compact = compact
     if (this.room.models.length) this.dropGPU()
+  }
+  hinge(angle: number) {
+    if (!this.panel) return
+    this.panel.rotation.y = -angle
+    const { texture } = this.data.swing
+    const u = this.shader.uniforms
+    u.uSwing.value = texture ?? null
+    u.uDoorFrame.value = texture && angle !== 0 ? swingMap.step * (1 + angle / stock.swing) : -1
   }
   set(data: Record<string, unknown>) {
     if (this.sky) {

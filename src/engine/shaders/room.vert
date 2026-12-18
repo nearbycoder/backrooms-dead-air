@@ -3,6 +3,7 @@ in vec3 tint;
 in vec4 surface;
 in vec4 response;
 uniform sampler2D uBake;
+#include <hinge>
 uniform float uTime;
 uniform float uHeight;
 uniform float uRadius;
@@ -21,8 +22,10 @@ out vec4 vSurface;
 out vec4 vResponse;
 vec3 pointLight(int x,int y,int z,int offset) {
     int k=x+16*(z+y*16);
-    vec3 a=texelFetch(uBake,ivec2(k%512,k/512+offset),0).rgb;
-    return a*a*4.0;
+    ivec2 pixel=ivec2(k%512,k/512+offset);
+    vec3 a=texelFetch(uBake,pixel,0).rgb;
+    if(uDoorFrame>=0.&&abs(vP.x)<5.&&abs(vP.z-11.82)<5.)return hingeLight(a,vec2(pixel)+.5)*4.;
+    return a*a*4.;
 }
 vec3 lightSlice(ivec3 p,ivec3 t,vec3 f,int y,int start) {
     return mix(mix(pointLight(p.x,y,p.z,start),pointLight(t.x,y,p.z,start),f.x),

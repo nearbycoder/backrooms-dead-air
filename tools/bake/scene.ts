@@ -3,12 +3,33 @@ import { layout, PROBE_X, PROBE_Y, type Room } from '../../src/world/room'
 import { linear, mul, type V } from '../../src/world/math'
 import { builders, buildDestination } from '../../src/world/outside/catalog'
 import { generate } from '../../src/world/catalog'
+import { stock, leaf } from '../../src/world/stockroom'
+import { timber } from '../../src/world/surfaces'
 import fs from 'node:fs'
 const source = fs.readFileSync('tools/bake/tracer.cpp')
 const format = (v: V) => v.map((x) => +x.toFixed(6)).join(' ')
 // The same transport description identifies each bake when checking the release.
-export function exportScene(id: string) {
+export function exportScene(id: string, angle = 0) {
   const r: Room = Object.hasOwn(builders, id) ? buildDestination(id) : generate(id)
+  // At the stockroom hinge both floors and their lights take part in
+  // transport. The moving slab casts shadows without taking an atlas chart.
+  if (id === 'store' || id === 'threshold') {
+    const inShop = id === 'store'
+    r.context.push({ id: inShop ? 'threshold' : 'store', x: 0, z: inShop ? -1 : 1 })
+    const slab = leaf(angle)
+    r.box(
+      slab.x,
+      stock.height * 0.5,
+      slab.z - (inShop ? 24 : 0),
+      stock.width,
+      stock.height,
+      stock.depth,
+      timber(0x8d6036),
+      slab.a,
+      false,
+      true,
+    )
+  }
   const { width, height, rects } = layout(r)
   const atlas = new Map(rects.map((d) => [d.f, d]))
   const opaque = r.rects.filter((f) => f.trace || f.map)

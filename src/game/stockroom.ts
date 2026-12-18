@@ -147,8 +147,8 @@ export class Stockroom {
       else this.at = Math.max(0, this.at - dt / 0.99)
       this.angle = (this.returning ? -1 : 1) * stock.swing * smooth(this.at)
     }
-    const panel = g.engine.plates.get('store')!.panel!
-    panel.rotation.y = -this.angle
+    g.engine.plates.get('store')!.hinge(this.angle)
+    g.engine.plates.get(view.hall.key)!.hinge(this.angle)
     Object.assign(view.hall.panel!, leaf(this.angle))
     const plate = p.z < 12 ? view.hall : view.shop
     if (g.engine.active?.place.key !== plate.key) g.engine.use(plate.key)

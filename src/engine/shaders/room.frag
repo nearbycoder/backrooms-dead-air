@@ -13,6 +13,8 @@ out vec4 outColor;
 uniform sampler2DArray uAlbedo;
 uniform sampler2DArray uNormal;
 uniform sampler2D uBake;
+uniform bool uFirstHall;
+#include <hinge>
 uniform sampler2D uPlayback;
 uniform sampler2D uBough;
 uniform sampler2D uSigns;
@@ -645,7 +647,10 @@ void main(){
     if(vMap.x>=0.){
         vec4 sky=texture(uBake,vMap);
         vec3 indirect=texture(uBake,vMap+vec2(0,.5)).rgb;
-        direct=(sky.rgb*sky.rgb+indirect*indirect*uBounce)*4.;
+        if(uDoorFrame>=0.){
+            vec2 extent=vec2(textureSize(uBake,0));
+            direct=(hingeLight(sky.rgb,vMap*extent)+hingeLight(indirect,(vMap+vec2(0,.5))*extent)*uBounce)*4.;
+        }else direct=(sky.rgb*sky.rgb+indirect*indirect*uBounce)*4.;
         sunlit=sat((sky.a-.498)*2.);
     }
     float flicker=uFlicker*(1.+.004*sin(uTime*83.+uSeed));
@@ -671,7 +676,9 @@ void main(){
         }
     }
     if(uRadius<13.&&vSurface.x<.01&&style==0&&vMap.x>=0.){
-        float rim=1.-smoothstep(0.,1.32,12.-max(abs(vLocal.x),abs(vLocal.z)));
+        // The southern door in the first hall shares its lighting with the shop.
+        float edge=max(abs(vLocal.x),uFirstHall?-vLocal.z:abs(vLocal.z));
+        float rim=1.-smoothstep(0.,1.32,12.-edge);
         direct=mix(direct,(vec3(.055,.042,.024)+uBounce*vec3(.159,.103,.036))*flicker*mains,rim);
     }
     vec3 gloss=vec3(0);

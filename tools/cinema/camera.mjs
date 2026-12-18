@@ -156,7 +156,8 @@ function shoot(frame, dt = 1 / fps) {
     const s = edit.find((s) => s.name === 'hinge').start / fps
     const amount = smooth((time - s) / 0.91) * (1 - smooth((time - s - 1.976) / 0.99))
     const angle = stock.swing * amount
-    g.plates.get('store').panel.rotation.y = -angle
+    g.plates.get('store').hinge(angle)
+    g.plates.get('0,0').hinge(angle)
     Object.assign(g.plates.get('0,0').place.panel, leaf(angle))
     g.use(z < 12 ? '0,0' : 'store')
   }
