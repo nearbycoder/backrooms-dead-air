@@ -6,7 +6,7 @@
 
 It’s October 14, 1998. You’re closing After Hours Video. Someone just returned a tape of the stockroom, filmed from inside the wall.
 
-Walk past the shelves and under the STAFF ONLY sign. At the end of the corridor, press **E**, click the door or tap the hand to open it. Walk through at your own pace. Follow the static to a television, take the tape beside it, and listen to the recording. There’s one tape in each of eight districts. When the phone rings, you can go home.
+Walk past the shelves and under the STAFF ONLY sign. At the end of the corridor, press **E**, click the door or tap the hand to open it. Walk through at your own pace. Follow the static to a television, take the tape beside it, and listen to the recording. There’s one tape in each of eight districts. When the phone rings, answer it. Follow the signal to a service elevator or back to the first hall. Open the staff door from the other side and bring the tapes to the counter.
 
 ![Sun through the windows of the drained swimming hall, captured in the game](public/media/pool.webp)
 
@@ -16,6 +16,7 @@ The maze extends in every direction. Each run rearranges the neighborhoods. A st
 
 - **2,048 floor plans** pass a structural comparison across all rotations and reflections. Eight districts have 256 each. A further 208 section templates include the opening rooms and pieces of large connected spaces. Those 208 are outside the count.
 - **3,520 Blender mesh variants** span 55 prop families. Different finishes, placements and reduced-detail copies don’t increase that number.
+- **Working elevators** connect pairs of distant landings. Walk into the car and step clear of the doors. You can turn around, step back out or watch the indicator change as the car moves.
 - **Walk-through doors** lead to eight different places beyond the video store. Walk through an opening at any speed and look for a photograph on the other side.
 - **Eight master reels** are hidden at the centers of eight landmarks. Finding them all changes the ending. All 16 recordings have an audio track, a captioned video and a transcript in the tape log.
 - **Three hunters** react differently to movement, light and eye contact. Listen before you run. Your encounter notes and the recovered tapes offer clues.

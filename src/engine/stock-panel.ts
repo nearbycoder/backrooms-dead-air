@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mobileMaterial, parts } from './objects'
-import { stock } from '../world/stockroom'
+import { stock, street } from '../world/stockroom'
 import { brass, dark, paint, steel, timber } from '../world/surfaces'
 import type { Plate } from './plate'
 import type { Signs } from './signs'
@@ -53,4 +53,31 @@ export function stockPanel(plate: Plate, signs: Signs) {
   panel.layers.set(2)
   plate.scene.add(panel)
   return panel
+}
+
+export function frontPanel(plate: Plate, signs: Signs) {
+  const ink = paint(0x14262d),
+    edge = steel(0xa39c79),
+    w = street.width
+  const geo = parts((r) => {
+    for (const dz of [0.041, w - 0.041]) {
+      r.box(0, 1.247, dz, 0.071, 2.476, 0.082, ink)
+      r.box(0.038, 1.24, dz, 0.014, 2.41, 0.037, edge)
+    }
+    for (const y of [0.343, 0.634, 2.438]) r.box(0, y, w / 2, 0.072, 0.066, w - 0.099, ink)
+    r.box(0, 0.181, w / 2, 0.076, 0.346, w, ink)
+    r.box(0.043, 0.171, w / 2, 0.012, 0.208, w - 0.18, edge)
+    for (const dz of [0.15, w - 0.15]) r.box(0.068, 1.108, dz, 0.104, 0.108, 0.101, edge)
+    r.box(0.121, 1.11, w / 2, 0.049, 0.068, w - 0.223, brass)
+    for (const y of [0.334, 1.104, 2.217]) r.tube([-0.012, y, 0], [-0.012, y + 0.128, 0], 0.043, brass)
+    r.box(0.021, 1.946, 0.691, 0.037, 0.452, 1.126, ink)
+    r.sign('open', 0.044, 1.946, 0.691, 1.063, 0.396, Math.PI / 2, 1.26)
+    r.sign('hours', 0.028, 1.483, 1.206, 0.38, 0.5, Math.PI / 2)
+    for (const d of [-1, 1]) r.tube([0.02, 2.148, 0.691 + d * 0.416], [0.02, 2.404, 0.694], 0.007, edge)
+  }, signs)
+  const mesh = new T.Mesh(geo, mobileMaterial(plate))
+  mesh.position.set(street.x, 0, street.z)
+  mesh.layers.set(2)
+  plate.scene.add(mesh)
+  return mesh
 }

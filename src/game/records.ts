@@ -1,4 +1,5 @@
 import { sites, siteIDs, landmarkCenter, bathIDs, bathZone } from '../world/sites'
+import { stock } from '../world/stockroom'
 import { doorAt } from '../world/outside/destinations'
 import { globalSpot, identify, cell, key, zones } from '../world/atlas'
 import { place, type Spot, type Zone } from '../world/room'
@@ -17,7 +18,7 @@ wings.forEach((id, i) => (zoneOf[id] = districtOf(i)))
 for (const id of bathIDs) zoneOf[id] = bathZone(id)
 siteIDs.forEach((v, i) => (zoneOf[v] = sites[Math.floor(i / 9)].zone))
 export type Target = {
-  kind: 'tape' | 'phone' | 'lift' | 'reel' | 'postcard' | 'portal'
+  kind: 'tape' | 'phone' | 'lift' | 'reel' | 'postcard' | 'portal' | 'return' | 'counter' | 'street'
   section: string
   zone: Zone
   point: Spot
@@ -36,18 +37,25 @@ export function targetAt(seed: number, x: number, z: number, kind: Target['kind'
 }
 // Expand in rings. Stop once even the nearest possible point in the next
 // ring is farther than the closest signal already found.
-export function findSignal(seed: number, body: Body, have: ReadonlySet<string>) {
+export const staffDoor: Target = {
+  kind: 'return',
+  section: '0,0',
+  point: place(0, stock.z, 1.35, Math.PI),
+  zone: 'store',
+}
+export function findSignal(seed: number, body: Body, have: ReadonlySet<string>, called = false) {
   const x = cell(body.x),
     z = cell(body.z),
     finished = have.size >= zones.length
-  let best: Target | undefined
-  let dist = Infinity
+  if (called && !x && !z) return staffDoor
+  let best: Target | undefined = called ? staffDoor : undefined
+  let dist = called ? Math.hypot(body.x, body.z - stock.z) : Infinity
   for (let radius = 0; radius < 65; radius++) {
     for (let i = -radius; i <= radius; i++)
       for (let j = -radius; j <= radius; j++) {
         if (Math.abs(i) !== radius && Math.abs(j) !== radius) continue
-        const point = targetAt(seed, x + i, z + j, finished ? 'phone' : 'tape')
-        if (!point || (!finished && have.has(point.zone))) continue
+        const point = targetAt(seed, x + i, z + j, called ? 'lift' : finished ? 'phone' : 'tape')
+        if (!point || (!finished && have.has(point.zone)) || (called && point.section === '0,0')) continue
         const d = Math.hypot(body.x - point.point.x, body.z - point.point.z)
         if (d < dist) {
           best = point

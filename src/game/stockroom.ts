@@ -1,3 +1,5 @@
+import { LastReturn } from './ending'
+import { saveRun } from './save'
 import { leaf, stock } from '../world/stockroom'
 import { smooth } from '../world/math'
 import { $ } from '../ui/config'
@@ -11,6 +13,8 @@ export class Stockroom {
   private at = 0
   private retry = 0
   private prompt = ''
+  private preparing = false
+  private returning = false
   constructor(private g: Session) {}
   private label(value: string) {
     const el = $('usePrompt')
@@ -37,6 +41,64 @@ export class Stockroom {
     this.g.messageEnd = 0
     this.label('')
     return true
+  }
+  get canReturn() {
+    const g = this.g
+    return (
+      g.exploration.called &&
+      this.state === 'latched' &&
+      !g.world.inStore &&
+      g.current.key === '0,0' &&
+      Math.hypot(g.player.x, g.player.z - stock.z) < 2.26 &&
+      Math.abs(g.player.x) < 1.2
+    )
+  }
+  async reopen() {
+    const g = this.g
+    if (this.preparing || !this.canReturn) return
+    this.preparing = true
+    const epoch = g.epoch
+    const live = () =>
+      g.epoch === epoch && !g.paused && this.canReturn && g.hunt.hunter?.mode !== 'caught' && !g.gameOver
+    try {
+      const plate = await g.engine.prepare(g.stream.shopFloor(), live)
+      if (!plate) return
+      if (!live()) {
+        g.engine.release(plate)
+        return
+      }
+      g.hunt.evade()
+      g.incidents.interrupt()
+      g.saved = saveRun(g)
+      g.stream.reopen(plate)
+      this.returning = true
+      this.state = 'opening'
+      this.at = 0
+      g.sound.door('open')
+      g.caption('The latch gives. A phone is ringing in the shop.', 3)
+      g.sound.ring()
+      g.message('After Hours Video', 2.63)
+      g.exploration.active = undefined
+      $('signal').hidden = $('usePrompt').hidden = true
+      document.querySelector('[data-pad=use]')?.classList.remove('active')
+    } catch (err) {
+      if (live()) {
+        console.warn('Store not ready', err)
+        g.message('The door is stuck. Try it again.', 3)
+      }
+    } finally {
+      this.preparing = false
+    }
+  }
+  finishReturn(delivered = false) {
+    const g = this.g
+    g.lift.clear()
+    g.exploration.tracking = false
+    document.querySelector('[data-pad=signal]')?.classList.remove('active')
+    g.stream.latchShop()
+    g.exploration.ending = new LastReturn(g, delivered)
+    g.exploration.tune(false)
+    g.saved = saveRun(g)
   }
   tick(dt: number) {
     const g = this.g,
@@ -70,10 +132,11 @@ export class Stockroom {
     const d = Math.hypot(p.x, p.z - stock.z)
     if (this.state === 'opening') {
       this.at = Math.min(1, this.at + dt / 0.91)
-      this.angle = stock.swing * smooth(this.at)
+      this.angle = (this.returning ? -1 : 1) * stock.swing * smooth(this.at)
       if (this.at === 1) this.state = 'open'
     }
-    if (this.state === 'open' && p.z < stock.z && d > 2.24) {
+    const across = this.returning ? p.z > 12 : p.z < stock.z
+    if (this.state === 'open' && (across ? d > 2.24 : this.returning && d > 3.38)) {
       this.state = 'closing'
       g.sound.door('close')
     }
@@ -82,7 +145,7 @@ export class Stockroom {
       // pushing through a wall or trapping a crouched player in the doorway.
       if (d < 1.95) this.state = 'opening'
       else this.at = Math.max(0, this.at - dt / 0.99)
-      this.angle = stock.swing * smooth(this.at)
+      this.angle = (this.returning ? -1 : 1) * stock.swing * smooth(this.at)
     }
     const panel = g.engine.plates.get('store')!.panel!
     panel.rotation.y = -this.angle
@@ -91,9 +154,17 @@ export class Stockroom {
     if (g.engine.active?.place.key !== plate.key) g.engine.use(plate.key)
     if (this.state === 'closing' && this.at === 0) {
       this.state = 'latched'
-      g.stream.latchDoor()
-      g.fallen = true
       g.sound.door('latch')
+      if (this.returning && across) {
+        this.finishReturn()
+        return
+      }
+      g.stream.latchDoor()
+      if (this.returning) {
+        this.returning = false
+        return
+      }
+      g.fallen = true
       g.message(
         g.controls.touch
           ? 'Follow the static. Tap the hand to take a tape.'

@@ -173,13 +173,108 @@ try {
     assert.equal(next[1], next[4])
     if (process.env.PHOTOS) await photo('tape-' + i)
   }
-  await p.evaluate(() => step(49))
-  await p.waitForFunction(() => game.exploration.ending)
-  await p.evaluate(() => step(202))
+  const end = await p.evaluate(async () => {
+    const g = game,
+      p = g.player
+    if (!g.exploration.called || g.fx.fade) throw Error('Phone did not give control back')
+    const signal = g.exploration.target
+    if (!['lift', 'return'].includes(signal?.kind)) throw Error('Lost the return signal')
+    const { findSignal } = await import('/src/game/records.ts')
+    // Exercise the last elevator trip even if the phone was closer to
+    // the start than the nearest elevator.
+    const goal =
+      signal.kind === 'lift' ? signal : findSignal(g.seed, { x: 578.8, z: 374.18, y: 0 }, g.tapes, true)
+    const at = await takeMe(goal, 1.28)
+    if (at.kind !== 'lift') throw Error('Missing final lift ' + JSON.stringify(at))
+    g.action('use')
+    window.walkTo = (x, z, yaw, pitch = -0.12) => {
+      const d = Math.hypot(x - p.x, z - p.z)
+      p.yaw = Math.atan2(p.x - x, p.z - z)
+      p.pitch = pitch
+      step(Math.round((d * 60) / 2.54), ['KeyW'])
+      step(21)
+      if (g.fx.fade || Math.hypot(x - p.x, z - p.z) > 0.13)
+        throw Error('Walk to ' + [x, z] + ' stopped at ' + [p.x, p.z, g.current.key, g.stockroom.state])
+      if (yaw !== undefined) p.yaw = yaw
+      step(2)
+    }
+    return [signal.kind, g.lift.destination?.section]
+  })
+  assert.equal(end[1], '0,0')
+  await p.waitForFunction(() => !!game.lift.view?.dest)
+  await p.evaluate(() => {
+    step(114)
+    step(61, ['KeyW'])
+    step(117)
+    game.player.yaw += Math.PI
+    game.player.pitch = -0.087
+  })
+  await p.waitForFunction(() => !game.lift.loading)
+  await p.evaluate(() => step(313))
+  await photo('return-lift')
+  const again = await p.evaluate(() => {
+    step(76, ['KeyW'])
+    step(154)
+    if (game.current.key !== '0,0') throw Error('Wrong landing ' + game.current.key)
+    walkTo(0, 10.36, Math.PI)
+    return [game.exploration.active?.kind, game.exploration.target?.kind, game.fx.fade]
+  })
+  assert.deepEqual(again, ['return', 'return', 0])
+  await p.evaluate(() => game.action('use'))
+  await p.waitForFunction(() => game.world.inStore)
+  await p.evaluate(() => step(74))
+  await photo('return-door')
+  const walkBack = await p.evaluate(() => {
+    walkTo(0, 12.91, Math.PI)
+    walkTo(0, 7.84, Math.PI)
+    step(87)
+    return [game.current.key, game.stockroom.state, game.world.inStore, game.fx.fade]
+  })
+  assert.deepEqual(walkBack, ['0,0', 'latched', false, 0])
+  await p.evaluate(() => {
+    walkTo(0.02, 10.31, Math.PI)
+    game.action('use')
+  })
+  await p.waitForFunction(() => game.world.inStore)
+  await p.evaluate(() => {
+    step(63)
+    walkTo(0, 18.06, Math.PI)
+    if (!game.exploration.ending) throw Error('The shop did not latch')
+    walkTo(0.12, 28.026, Math.PI)
+    walkTo(3.52, 28.078, 0, -0.271)
+    if (!game.exploration.ending.near) throw Error('No return prompt')
+  })
   await photo(process.env.BONUS ? 'extra-return' : 'return')
-  await p.evaluate(() => step(147))
-  await photo(process.env.BONUS ? 'extra-final' : 'final')
-  await p.evaluate(() => step(97))
+  await p.evaluate(() => {
+    game.action('use')
+    if (!game.exploration.ending.returned) throw Error('Failed to return the tapes')
+    step(186)
+  })
+  if (process.env.BONUS) {
+    const active = await p.evaluate(() => {
+      walkTo(3.52, 29.386)
+      walkTo(-6.426, 29.339, Math.PI / 2)
+      step(88, ['KeyW'])
+      return [game.player.x, game.exploration.ending.near, game.fx.fade]
+    })
+    assert.ok(active[0] > -8 && active[1] && !active[2])
+    await photo('extra-front')
+    await p.evaluate(() => {
+      step(26, ['KeyS'])
+      step(32)
+      game.action('use')
+      step(75)
+    })
+    await photo('extra-final')
+    await p.evaluate(() => step(77, ['KeyW']))
+  } else {
+    await p.evaluate(() => {
+      game.player.pitch = 0.051
+      step(136)
+    })
+    await photo('final')
+    await p.evaluate(() => step(141))
+  }
   assert.equal(await p.evaluate(() => game.won), true)
   await photo(process.env.BONUS ? 'extra-win' : 'win')
   await p.click('[data-to=play]')

@@ -494,7 +494,7 @@ export class Hunt {
     const g = this.g
     g.fx.flicker = 1
     if (!this.hunter) {
-      if (g.elapsed >= this.next && !g.exploration.shifting) {
+      if (g.elapsed >= this.next) {
         if (!this.spawn(this.choose())) this.next = g.elapsed + 4.8
       }
     } else if (!this.hunter.tick(dt)) this.evade()

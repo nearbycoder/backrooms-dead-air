@@ -1,13 +1,23 @@
 import { PassageGuide } from './receiver'
-import { LastReturn } from './ending'
+import type { LastReturn } from './ending'
 import { places } from '../world/outside/destinations'
 import { sites } from '../world/sites'
 import * as T from 'three'
 import type { Session } from './session'
 import { type Section } from '../world/atlas'
-import { type V, clamp, smooth, hash } from '../world/math'
+import { type V, clamp, hash } from '../world/math'
 import { type Spot } from '../world/room'
-import { direction, findDoor, findSignal, findReel, pairLift, records, type Target } from './records'
+import {
+  direction,
+  findDoor,
+  findSignal,
+  findReel,
+  pairLift,
+  records,
+  staffDoor,
+  targetAt,
+  type Target,
+} from './records'
 import { Decorations, marker } from '../engine/objects'
 import { $ } from '../ui/config'
 type Mark = { p: V; n: V }
@@ -33,7 +43,7 @@ export class Exploration {
   lastHint = 0
   active?: Target
   ending?: LastReturn
-  shifting?: { t: number; loading: boolean; done: boolean }
+  called = false
   constructor(public g: Session) {}
   clear() {
     this.ending?.dispose()
@@ -42,7 +52,7 @@ export class Exploration {
     this.pairs.clear()
     this.marks.clear()
     this.tracking = this.bonus = this.beyond = false
-    this.shifting = undefined
+    this.called = false
     this.guide?.clear()
     this.target = this.active = undefined
     this.lastScan = this.lastPing = -10
@@ -124,7 +134,8 @@ export class Exploration {
   scan() {
     const g = this.g,
       out = g.world.outside
-    if (out) {
+    if (this.ending) this.target = this.ending.goal
+    else if (out) {
       const found = g.crossings.photos.has(out.room.id)
       this.target = {
         kind: found ? 'portal' : 'postcard',
@@ -137,7 +148,7 @@ export class Exploration {
         ? findDoor(g.seed, g.player, g.crossings.photos)
         : this.bonus
           ? findReel(this.g.seed, this.g.player, this.g.reels)
-          : findSignal(this.g.seed, this.g.player, this.g.tapes)
+          : findSignal(this.g.seed, this.g.player, this.g.tapes, this.called)
     this.lastScan = this.g.time
   }
   signal() {
@@ -166,15 +177,21 @@ export class Exploration {
     $('signal').classList.toggle('guided', !!aim)
     if (!close) $('bearing').style.transform = 'rotate(' + angle.toFixed(3) + 'rad)'
     const subject =
-      this.target.kind === 'postcard'
-        ? 'Photo'
-        : this.target.kind === 'portal'
-          ? 'Door'
-          : this.target.kind === 'phone'
-            ? 'Phone'
-            : this.target.kind === 'reel'
-              ? 'Reel'
-              : 'VHS'
+      this.target.kind === 'counter'
+        ? 'Counter'
+        : this.target.kind === 'street'
+          ? 'Exit'
+          : this.target.kind === 'postcard'
+            ? 'Photo'
+            : this.target.kind === 'portal' || this.target.kind === 'return'
+              ? 'Door'
+              : this.target.kind === 'lift'
+                ? 'Lift'
+                : this.target.kind === 'phone'
+                  ? 'Phone'
+                  : this.target.kind === 'reel'
+                    ? 'Reel'
+                    : 'VHS'
     const level = Math.abs(vertical) > 2.33 ? (vertical > 0 ? ' above' : ' below') : ''
     const text = Math.round(distance) + ' m  ' + '▮'.repeat(bars) + '▯'.repeat(7 - bars)
     if ($('range').textContent !== text) $('range').textContent = text
@@ -209,13 +226,14 @@ export class Exploration {
       if (!g.reels.has(zone)) for (const pos of s.reels) test('reel', pos)
       if (!g.tapes.has(zone)) for (const pos of s.tapes) test('tape', pos)
       for (const pos of s.phones) test('phone', pos)
-      if (!g.lift.active) for (const pos of s.lifts) test('lift', pos)
+      if (this.called && s.key === '0,0') {
+        if (g.stockroom.canReturn) test('return', staffDoor.point)
+      } else if (!g.lift.active) for (const pos of s.lifts) test('lift', pos)
     }
     return result
   }
   use(a: 'use' | 'signal' | 'chalk') {
     const g = this.g
-    if (this.shifting) return
     if (!g.fallen) {
       g.message('Open the door at the end of the staff corridor.', 3)
       return
@@ -311,15 +329,26 @@ export class Exploration {
       this.scan()
       return
     }
+    if (spot.kind === 'return') {
+      g.stockroom.reopen()
+      return
+    }
     if (spot.kind === 'phone') {
       g.sound.click()
       if (g.tapes.size === 8) {
-        g.lift.clear()
+        this.called = true
         g.incidents.interrupt()
-        g.crossings.close()
-        this.shifting = { t: 0, loading: false, done: false }
+        g.hunt.evade()
+        this.tune(false)
         g.sound.ring()
-        g.caption('A small voice asks if you can work tomorrow.', 3)
+        g.caption('“Take the service elevator. The back door’s unlocked.”', 5.2)
+        g.message(
+          this.target?.kind === 'return'
+            ? 'Open the door back to the video store.'
+            : 'Follow the signal to the elevator. It goes back to the first hall.',
+          6.4,
+        )
+        g.nextSave = 0
       } else {
         const latest = [...g.tapes].at(-1)
         g.caption(
@@ -330,7 +359,7 @@ export class Exploration {
         g.sound.one('triangle', 398, 393, 0.04, 0.62)
       }
     } else {
-      const dest = pairLift(g.seed, spot.section, this.pairs)
+      const dest = this.called ? targetAt(g.seed, 0, 0, 'lift') : pairLift(g.seed, spot.section, this.pairs)
       if (!dest) {
         g.message('The call button is dead.')
         return
@@ -344,30 +373,6 @@ export class Exploration {
     void g.sound.readTape(id, (seconds) => {
       if ($('subtitle').textContent === text) g.caption(text, seconds)
     })
-  }
-  transit(dt: number) {
-    const g = this.g,
-      f = this.shifting!
-    f.t += dt
-    if (!f.done) g.fx.fade = smooth(f.t / 0.71)
-    $('usePrompt').hidden = true
-    if (f.t < 0.75) return
-    if (!f.loading) {
-      f.loading = true
-      g.hunt.end()
-      const epoch = g.epoch
-      void g.stream
-        .shop()
-        .then(() => {
-          if (g.epoch !== epoch) return
-          f.done = true
-          this.ending = new LastReturn(g)
-        })
-        .catch((err) => {
-          if (g.epoch === epoch) g.fail(err)
-        })
-    }
-    this.ending?.update(dt)
   }
   tick() {
     const g = this.g
@@ -393,14 +398,17 @@ export class Exploration {
           portal: 'Walk through',
           tape: 'Take tape',
           phone: 'Answer payphone',
-          lift: 'Call elevator',
+          lift: this.called ? 'Call elevator to first hall' : 'Call elevator',
+          return: 'Open staff door',
+          counter: 'Return the tapes',
+          street: 'Open front door',
           reel: 'Take master reel',
         }[spot.kind]
         $('usePrompt').innerHTML = (g.controls.touch ? '' : '<kbd>E</kbd>') + text
         document.querySelector('[data-pad=use]')?.classList.add('active')
       } else document.querySelector('[data-pad=use]')?.classList.remove('active')
     }
-    if (g.time - this.lastRing > 9 && g.current.phones.length && g.tapes.size === 8) {
+    if (!this.called && g.time - this.lastRing > 9 && g.current.phones.length && g.tapes.size === 8) {
       const pt = g.current.phones[0]
       g.sound.ring(direction(g.player.yaw, pt.x - g.player.x, pt.z - g.player.z).pan)
       this.lastRing = g.time

@@ -83,18 +83,16 @@ export class Stream {
     this.engine.use(section.key)
     this.engine.trimCache()
   }
-  async shop(intro = false) {
+  shopFloor() {
+    const shop = this.atlas.store
+    return makeSection(shop.room, 0, 1, 0, shop.seed)
+  }
+  async shop() {
     this.reset()
     const now = this.generation
     this.physics.inStore = true
-    let shop = this.atlas.store
-    if (intro) {
-      // These floors live in one scene. Only the empty cell behind the latched
-      // door will be reclaimed by the maze once the shop is fully occluded.
-      shop = makeSection(shop.room, 0, 1, 0, shop.seed)
-      const hall = this.atlas.at(0, 0)
-      this.physics.entrance = { shop, hall }
-    }
+    const shop = this.shopFloor()
+    this.physics.entrance = { shop, hall: this.atlas.at(0, 0) }
     await this.engine.insert(shop, () => now === this.generation)
     if (now !== this.generation) return
     this.engine.use('store')
@@ -133,6 +131,34 @@ export class Stream {
       this.wanted.add(s.key)
       void this.background(s)
     }
+  }
+  // Take the southern cell back from the maze while it is invisible behind
+  // the shut panel. Retain the actual first hall and the rooms in sight.
+  reopen(plate: Plate) {
+    this.generation++
+    this.pending.clear()
+    this.queue = []
+    this.retries.clear()
+    this.lastX = this.lastZ = Infinity
+    for (const [k, p] of this.engine.plates) {
+      if (p.place.z <= 0) continue
+      this.onUnload?.(k)
+      this.engine.remove(k)
+    }
+    const hall = this.atlas.at(0, 0)
+    this.physics.entrance = { shop: plate.place as Section, hall }
+    this.physics.inStore = true
+    this.engine.plates.get(hall.key)!.panel!.visible = false
+    this.engine.attach(plate)
+  }
+  latchShop() {
+    for (const k of this.engine.plates.keys()) {
+      if (k === 'store') continue
+      this.onUnload?.(k)
+      this.engine.remove(k)
+    }
+    this.engine.use('store')
+    this.engine.trimCache()
   }
   latchDoor() {
     const hall = this.physics.entrance!.hall

@@ -34,6 +34,9 @@ export function snapshot(g: Session) {
     photos: [...g.crossings.photos],
     beyond: e.beyond,
     tracking: e.tracking,
+    called: e.called,
+    atWork: !!e.ending,
+    delivered: !!(e.ending?.extra && e.ending.returned),
     bonus: e.bonus,
     pairs: [...e.pairs],
     marks: [...e.marks],
@@ -69,8 +72,10 @@ export type Save = ReturnType<typeof snapshot>
 
 export function saveRun(g: Session) {
   g.archive.flush()
-  if (g.world.car && g.live && !g.gameOver) return !!readRun()
-  if (!g.live || !g.fallen || g.gameOver || g.exploration.shifting) return false
+  if (!g.live || !g.fallen || g.gameOver) return false
+  // Resume on solid ground if this frame straddles two moving leaves,
+  // or if closing the shop door on reload would trap the player outside.
+  if (g.world.car || (g.world.inStore && (!g.exploration.ending || g.player.x < -7.65))) return !!readRun()
   if (g.hunt.hunter?.mode === 'caught') {
     forgetRun()
     return false
@@ -117,6 +122,8 @@ export function readRun(): Save | undefined {
     )
       return
     if ([...(s.seen ?? []), ...(s.photos ?? [])].some((id) => !places.has(id))) return
+    if (s.called && new Set(s.tapes).size !== 8) return
+    if (s.atWork && (!s.called || s.enemy || s.outside || Math.abs(p.x) > 8 || p.z < 12 || p.z > 32)) return
     if (s.outside) {
       const o = s.outside
       const gate = doorAt(s.seed, cell(o.x), cell(o.z))
@@ -146,6 +153,7 @@ export async function restore(g: Session, s: Save) {
   e.beyond = s.beyond ?? false
   e.bonus = s.bonus
   e.tracking = s.tracking
+  e.called = s.called ?? false
   e.lastHint = s.elapsed
   Object.assign(g.hunt, s.hunt)
   g.hunt.encountered = new Set(s.encountered ?? (s.hunt.last ? [s.hunt.last] : []))
@@ -153,10 +161,13 @@ export async function restore(g: Session, s: Save) {
     epoch = g.epoch
   Object.assign(p, s.player, { rise: s.player.y, duck: s.player.crouch ? 1 : 0 })
   g.sound.nextCreak = g.time + 14
-  if (s.outside) await g.crossings.restore(s.outside)
+  if (s.atWork) await g.stream.shop()
+  else if (s.outside) await g.crossings.restore(s.outside)
   else await g.stream.enter(p.x, p.z)
   if (epoch !== g.epoch) return
   g.fallen = true
+  g.stockroom.state = 'latched'
+  if (s.atWork) g.stockroom.finishReturn(s.delivered)
   if (s.enemy) {
     const target = s.enemy
     if (!g.engine.plates.has(where(target.x, target.z))) {

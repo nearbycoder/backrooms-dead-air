@@ -169,7 +169,7 @@ export class Menus {
       html =
         heading('Field guide', 'How to play') +
         '<p>Go through STAFF ONLY at the back of the video store. Open the door marked KEEP CLOSED. Follow the static to a TV and pick up the tape beside it.</p>' +
-        '<p>Collect a tape from each of eight districts, then answer a payphone. You can wander for as long as you like.</p>' +
+        '<p>Collect a tape from each of eight districts, then answer a payphone. Listen for instructions on the way back to the store. You can wander for as long as you like.</p>' +
         '<p>The radio points straight at the signal. For help finding a way through the maze, turn on <b>Guide radio through passages</b> in Settings. The distance always measures a straight line.</p>' +
         '<p>Some doorways lead outside. Walk through one to explore, find a photograph and follow the signal back.</p>' +
         '<p>Eight enormous landmarks hold optional master reels. Choose Track master reels in the tape log to hunt for them. Recovering all eight changes the ending.</p>' +
@@ -276,10 +276,14 @@ export class Menus {
         heading('Field recordings', 'Tape log') +
         row('Found', g.tapes.size + ' / 8') +
         '<p>' +
-        (g.tapes.size === 8
-          ? 'All eight tapes are here. Follow the ringing phone.'
-          : 'Follow the static. Track the nearest missing tape with ' +
-            (g.controls.touch ? 'the signal button.' : 'R.')) +
+        (g.exploration.ending
+          ? 'Take the tapes to the return slot at the counter.'
+          : g.exploration.called
+            ? 'Take a service elevator to the first hall. The staff door is unlocked.'
+            : g.tapes.size === 8
+              ? 'All eight tapes are here. Follow the ringing phone.'
+              : 'Follow the static. Track the nearest missing tape with ' +
+                (g.controls.touch ? 'the signal button.' : 'R.')) +
         '</p>' +
         (g.fallen || g.archive.count ? g.plans.planIndex(plans.length, g.archive) : '') +
         (g.hunt.encountered.size

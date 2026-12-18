@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { SlidingDoors } from './sliding'
-import { stockPanel } from './stock-panel'
+import { stockPanel, frontPanel } from './stock-panel'
 import { sleepingWaves } from './traces'
 import { sectors } from './props'
 import { Rubble } from './rubble'
@@ -81,6 +81,7 @@ export async function buildTemplate(r: Room, signs: Signs) {
 export class Plate {
   doors?: SlidingDoors
   panel?: ReturnType<typeof stockPanel>
+  front?: ReturnType<typeof frontPanel>
   blockers: Obstacle[]
   scene = new T.Scene()
   inv = new T.Matrix4()
@@ -216,6 +217,7 @@ export class Plate {
       return m
     }
     if (room.id === 'store' || room.id === 'threshold') this.panel = stockPanel(this, maps.signs)
+    if (room.id === 'store') this.front = frontPanel(this, maps.signs)
     if (room.lifts.length) this.doors = new SlidingDoors(this)
     this.base = mesh(data.shell)
     this.near = mesh(data.trim)
@@ -316,6 +318,8 @@ export class Plate {
   }
   dispose() {
     this.doors?.dispose()
+    this.front?.material.dispose()
+    this.front?.geometry.dispose()
     this.panel?.material.dispose()
     this.panel?.geometry.dispose()
     this.rubble?.dispose()

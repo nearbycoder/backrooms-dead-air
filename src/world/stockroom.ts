@@ -20,3 +20,24 @@ export function leaf(angle = 0): Obstacle {
     step: false,
   }
 }
+
+// Glazed door on the street side of the shop. The hinge sits in the left
+// mullion, and the push bar swings away from the shop floor.
+export const street = { x: -7.975, z: 4.39, width: 1.68 }
+export function storefront(offset: number, angle = 0): Obstacle {
+  const c = Math.cos(angle),
+    s = Math.sin(angle),
+    sz = street.width / 2
+  return {
+    x: street.x + sz * s,
+    z: street.z + offset + sz * c,
+    sx: 0.044,
+    sz,
+    a: angle,
+    c,
+    s,
+    bottom: 0,
+    top: 2.51,
+    step: false,
+  }
+}

@@ -1,7 +1,7 @@
 import { Room, place } from './room'
 import { profiles } from './profiles'
 import { Q, TAU, rot, add } from './math'
-import { paint, material, light, timber, concrete, steelPipe, dark, stone, brass, wood } from './surfaces'
+import { paint, material, light, timber, concrete, steelPipe, dark, stone, wood } from './surfaces'
 
 const ink = paint(0x14262d),
   teal = paint(0x177d82),
@@ -182,7 +182,8 @@ export function videoStore() {
   r.sign('brand', -4.62, 2.78, -4.935, 4.1, 0.34, 0, 0.21)
   r.sign('brand', 4.62, 2.78, -4.935, 4.1, 0.34, 0, 0.21)
   // Shopfront with transoms, stickers and a street beyond the glass.
-  r.block(-8, 1.5, 0.18, 13)
+  r.block(-8, -0.308, 0.18, 9.384)
+  r.block(-8, 7.038, 0.18, 1.924)
   for (const z of [-5, -3.14, -1.28, 0.58, 2.44, 4.3, 6.16, 8]) {
     r.box(-8, h / 2, z, 0.137, h, 0.083, ink, 0, false, true)
   }
@@ -191,17 +192,19 @@ export function videoStore() {
     [0.62, 0.045],
     [2.56, 0.091],
     [3.29, 0.5],
-  ])
-    r.box(-8, y, 1.5, 0.12, h1, 13, ink, 0, true, true)
+  ]) {
+    if (y < 1) {
+      r.box(-8, y, -0.35, 0.12, h1, 9.3, ink, 0, true, true)
+      r.box(-8, y, 7.08, 0.12, h1, 1.84, ink, 0, true, true)
+    } else r.box(-8, y, 1.5, 0.12, h1, 13, ink, 0, true, true)
+  }
+  r.box(-8, 0.009, 5.23, 0.219, 0.018, 1.784, steelPipe)
   for (let i = 0; i < 7; i++) {
     const z = -4.07 + i * 1.86
     r.box(-7.889, 2.85, z, 0.025, 0.27, 1.75, i % 2 ? peach : teal)
     for (let j = 0; j < (i === 0 ? 13 : i === 2 ? 4 : 1); j++)
       r.box(-7.823, 2.69 - j * 0.068, z, 0.109, 0.022, 1.804, cream, 0, false, true)
   }
-  r.sign('open', -7.79, 1.98, 4.94, 1.06, 0.396, Q, 1.26)
-  r.sign('hours', -7.77, 1.39, 5.25, 0.38, 0.5, Q)
-  r.box(-7.8, 1.14, 5.77, 0.116, 0.048, 0.58, brass)
   for (let x = -6; x < 8; x += 4.2)
     for (let z = -3; z < 8; z += 4.2) {
       r.lamp(x, z, x < 0 ? 2.4 : 5.2, 0xe3f9ff, h - 0.043, 0, 1.756, 0.556)

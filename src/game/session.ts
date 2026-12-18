@@ -98,8 +98,9 @@ export class Session {
         event.button === 0 &&
         this.controls.playing &&
         !this.controls.touch &&
-        !this.fallen &&
-        this.stockroom.near
+        ((!this.fallen && this.stockroom.near) ||
+          this.exploration.active?.kind === 'return' ||
+          !!this.exploration.ending?.near)
       )
         this.action('use')
     })
@@ -179,7 +180,7 @@ export class Session {
       $('timer').textContent = stamp(this.time)
     } else {
       this.player.z += SIZE
-      await this.stream.shop(true)
+      await this.stream.shop()
     }
     if (n !== this.epoch) return
     progress(0.77)
@@ -267,10 +268,6 @@ export class Session {
   }
   action(a: Action) {
     if (!this.live || this.paused || this.gameOver) return
-    if (this.exploration.ending && a === 'use' && this.exploration.ending.time > 1) {
-      this.finish(true)
-      return
-    }
     if (a === 'pause' || a === 'log') {
       this.pause(a)
       return
@@ -279,7 +276,7 @@ export class Session {
       this.ui('fullscreen')
       return
     }
-    if (this.exploration.shifting || this.hunt.hunter?.mode === 'caught') return
+    if (this.hunt.hunter?.mode === 'caught') return
     if (a === 'torch') {
       this.player.torch = !this.player.torch
       this.sound.click()
@@ -298,6 +295,8 @@ export class Session {
   interact(a: 'use' | 'signal' | 'chalk') {
     if (a === 'use' && !this.fallen && this.stockroom.use()) return
     if (this.world.car) return this.lift.hint()
+    if (this.exploration.ending) return this.exploration.ending.use(a)
+    if (this.fallen && this.world.inStore) return
     this.exploration.use(a)
   }
   finish(won: boolean) {
@@ -320,10 +319,6 @@ export class Session {
       this.hunt.tick(dt)
       return
     }
-    if (this.exploration.shifting) {
-      this.exploration.transit(dt)
-      return
-    }
     const p = this.player
     const beforeX = p.x,
       beforeZ = p.z
@@ -331,9 +326,9 @@ export class Session {
     if (this.paused) return
     this.stream.blocked = undefined
     p.move(dt, input, this.world, this.footfall, this.stream.ready)
-    if (!this.fallen) this.stockroom.tick(dt)
+    if (this.world.inStore && !this.exploration.ending) this.stockroom.tick(dt)
     if (this.lift.active) this.lift.tick(dt)
-    if (this.fallen && !this.world.car) {
+    if (this.fallen && !this.world.car && !this.world.inStore) {
       if (!this.lift.active) this.crossings.check(beforeX, beforeZ)
       this.stream.update(p.x, p.z)
       if (this.stream.blocked) {
@@ -387,7 +382,8 @@ export class Session {
   simulate(dt: number, _s: Section) {
     this.pips = Math.max(0, this.pips - dt)
     this.fx.glitch = this.prefs.flashes ? this.pips * 0.336 : 0
-    if (this.world.car) return
+    if (this.exploration.ending) return this.exploration.ending.update(dt)
+    if (this.world.car || this.world.inStore) return
     this.exploration.tick()
     if (this.fallen) {
       if (!this.world.outside && !this.stream.blocked) this.hunt.tick(dt)

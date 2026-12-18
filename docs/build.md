@@ -25,6 +25,8 @@ With the development server running, these commands exercise individual parts of
 node tests/site.mjs
 node tests/smoke.mjs
 node tests/stockroom.mjs
+node tests/lift.mjs
+node tests/return.mjs
 node tests/first-run.mjs
 node tests/mobile.mjs
 node tests/graphics.mjs

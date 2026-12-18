@@ -132,7 +132,10 @@ export class Lift {
       this.landing = g.current.key
       g.nextSave = 0
       g.exploration.scan()
-      g.message(g.location, 2.82)
+      g.message(
+        g.exploration.called && this.landing === '0,0' ? 'The staff door is unlocked.' : g.location,
+        3.6,
+      )
     }
   }
   private depart() {
