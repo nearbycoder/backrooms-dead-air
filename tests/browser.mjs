@@ -1,7 +1,10 @@
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import fs from 'node:fs'
 export const local = process.env.SITE || 'http://127.0.0.1:5173/'
 export async function browser() {
+  if (process.env.ENGINE === 'webkit') return webkit.launch()
+  if (process.env.ENGINE === 'firefox')
+    return firefox.launch({ firefoxUserPrefs: { 'webgl.force-enabled': true, 'webgl.disabled': false } })
   const chrome = process.env.CHROME || chromium.executablePath()
   const executablePath = fs.existsSync(chrome)
     ? chrome

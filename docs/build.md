@@ -24,6 +24,7 @@ With the development server running, these commands exercise individual parts of
 ```sh
 node tests/site.mjs
 node tests/smoke.mjs
+node tests/first-run.mjs
 node tests/mobile.mjs
 node tests/graphics.mjs
 node tests/lighting.mjs
@@ -53,7 +54,7 @@ The HDR test uses a simulated display capability with actual WebGPU readback. On
 - Run `node tests/atlas.mjs` to capture two interior views of every accepted plan. Set `DOORWAYS=1` to inspect two entrances instead. `FIRST` and `END` select a half-open range. Use `STRIDE=32` to revisit the same architectural family in each set. Images and statistics go to `.work/`. These views intentionally omit adjacent sections.
 - Run `FULL_DECODE=1 node --import tsx --test tests/lightmaps.test.ts` to decode all lightmaps during the consistency check.
 - Run `THROTTLE=10 node tests/startup.mjs` after a build to simulate a cold launch at 10 Mbit/s with 70 ms of latency. The startup, stream and atlas tests start isolated local servers as needed.
-- `SITE=https://nearbycoder.github.io/backrooms-dead-air/ node tests/site.mjs` checks the public URL. The smoke and startup tests accept the same override. Deeper tests use development hooks that are excluded from the production bundle.
+- `SITE=https://nearbycoder.github.io/backrooms-dead-air/ node tests/site.mjs` checks the public URL. The smoke, mobile, first-run and startup tests accept the same override. The first-run test follows the radio using ordinary keyboard input, collects and plays a tape, reloads the page and checks the saved game. Deeper tests use development hooks that are excluded from the production bundle.
 
 ## Rebuilding the assets
 

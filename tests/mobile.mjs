@@ -56,7 +56,7 @@ try {
   ])
   await p.waitForTimeout(394)
   await touch('touchEnd', [])
-  if (await p.evaluate(() => !!window.game)) {
+  if (await p.evaluate(() => !!window.game?.player)) {
     const info = await p.evaluate(() => [
       game.player.x,
       game.player.pitch,
@@ -80,7 +80,7 @@ try {
     'log open',
     await p.evaluate(() => [
       document.querySelector('dialog').open,
-      window.game?.paused,
+      document.querySelector('#pad').hidden,
       document.querySelector('#content').textContent.slice(0, 60),
     ]),
   )

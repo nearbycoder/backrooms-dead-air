@@ -25,15 +25,9 @@ try {
   await p.locator('#play').click()
   await p.waitForSelector('#hud:not([hidden])', { timeout: 30000 })
   await p.waitForTimeout(530)
-  console.log(
-    'started',
-    await p.evaluate(() => [
-      !!document.pointerLockElement,
-      window.game?.live,
-      window.game?.paused,
-      document.querySelector('#message').innerText,
-    ]),
-  )
+  const storePrompt = await p.innerText('#message')
+  console.log('started', storePrompt)
+  assert.match(storePrompt, /STAFF ONLY/i)
   await shot('shop')
   await p.keyboard.down('KeyW')
   await p.waitForFunction(() => document.querySelector('#message').textContent.includes('static'), null, {
@@ -42,15 +36,8 @@ try {
   await p.keyboard.up('KeyW')
   await p.waitForTimeout(330)
   await shot('fall')
-  console.log(
-    'entered',
-    await p.evaluate(() => [
-      window.game?.player.x,
-      window.game?.player.z,
-      window.game?.current.room.id,
-      window.game?.engine.gl.info.memory,
-    ]),
-  )
+  console.log('entered', await p.innerText('#message'))
+  assert.equal(await p.innerText('#tally'), '0 / 8')
   await p.keyboard.press('KeyF')
   await p.waitForTimeout(340)
   await shot('after')
@@ -63,14 +50,11 @@ try {
   await p.getByRole('button', { name: 'Resume' }).click()
   await p.waitForTimeout(220)
   await shot('phone-setting')
-  console.log(
-    await p.evaluate(() => [
-      window.game?.engine.level,
-      window.game?.engine.width,
-      window.game?.paused,
-      document.title,
-    ]),
-  )
+  const size = await p.locator('#world').evaluate((c) => [c.width, c.height])
+  console.log('switched to Phone', size)
+  assert.ok(size[0] * size[1] > 0 && size[0] * size[1] <= 350000)
+  assert.equal(await p.locator('dialog[open]').count(), 0)
+  assert.ok(await p.locator('#hud').isVisible())
   assert.equal(errors.length, 0, errors.join('\n'))
 } finally {
   await b.close()

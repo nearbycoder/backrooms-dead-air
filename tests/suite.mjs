@@ -8,6 +8,7 @@ import fs from 'node:fs'
 const cases = [
   'site',
   'smoke',
+  'first-run',
   'mobile',
   'graphics',
   'lighting',
