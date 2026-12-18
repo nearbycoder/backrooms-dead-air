@@ -1,0 +1,277 @@
+{
+  "arcade": {
+    "bytes": 143334,
+    "count": 64,
+    "triangles": 35072
+  },
+  "barrel": {
+    "bytes": 109667,
+    "count": 64,
+    "triangles": 28416
+  },
+  "bed": {
+    "bytes": 138402,
+    "count": 64,
+    "triangles": 32220
+  },
+  "bench": {
+    "bytes": 97826,
+    "count": 64,
+    "triangles": 19004
+  },
+  "bin": {
+    "bytes": 59041,
+    "count": 64,
+    "triangles": 13740
+  },
+  "boiler": {
+    "bytes": 201499,
+    "count": 64,
+    "triangles": 51968
+  },
+  "bookcase": {
+    "bytes": 773091,
+    "count": 64,
+    "triangles": 87876
+  },
+  "cabinet": {
+    "bytes": 90959,
+    "count": 64,
+    "triangles": 19072
+  },
+  "car": {
+    "bytes": 208496,
+    "count": 64,
+    "triangles": 43264
+  },
+  "cart": {
+    "bytes": 154216,
+    "count": 64,
+    "triangles": 38656
+  },
+  "carton": {
+    "bytes": 46999,
+    "count": 64,
+    "triangles": 8824
+  },
+  "case": {
+    "bytes": 185759,
+    "count": 64,
+    "triangles": 37120
+  },
+  "chair": {
+    "bytes": 157327,
+    "count": 64,
+    "triangles": 34956
+  },
+  "clock": {
+    "bytes": 98919,
+    "count": 64,
+    "triangles": 23296
+  },
+  "cone": {
+    "bytes": 55886,
+    "count": 64,
+    "triangles": 11648
+  },
+  "crt": {
+    "bytes": 149507,
+    "count": 64,
+    "triangles": 33536
+  },
+  "cycle": {
+    "bytes": 449180,
+    "count": 64,
+    "triangles": 95616
+  },
+  "desk": {
+    "bytes": 129031,
+    "count": 64,
+    "triangles": 27928
+  },
+  "dolly": {
+    "bytes": 167214,
+    "count": 64,
+    "triangles": 36044
+  },
+  "drift": {
+    "bytes": 66752,
+    "count": 64,
+    "triangles": 13988
+  },
+  "fan": {
+    "bytes": 332643,
+    "count": 64,
+    "triangles": 68048
+  },
+  "file": {
+    "bytes": 212741,
+    "count": 64,
+    "triangles": 40304
+  },
+  "firline": {
+    "bytes": 96189,
+    "count": 64,
+    "triangles": 6144
+  },
+  "gurney": {
+    "bytes": 160363,
+    "count": 64,
+    "triangles": 40448
+  },
+  "hay": {
+    "bytes": 157175,
+    "count": 64,
+    "triangles": 41344
+  },
+  "hydrant": {
+    "bytes": 84155,
+    "count": 64,
+    "triangles": 23552
+  },
+  "lamp": {
+    "bytes": 93102,
+    "count": 64,
+    "triangles": 21672
+  },
+  "locker": {
+    "bytes": 118543,
+    "count": 64,
+    "triangles": 24320
+  },
+  "maize": {
+    "bytes": 38591,
+    "count": 64,
+    "triangles": 4032
+  },
+  "mesa": {
+    "bytes": 191253,
+    "count": 64,
+    "triangles": 31236
+  },
+  "mug": {
+    "bytes": 60639,
+    "count": 64,
+    "triangles": 19712
+  },
+  "officechair": {
+    "bytes": 359841,
+    "count": 64,
+    "triangles": 67456
+  },
+  "pallet": {
+    "bytes": 50072,
+    "count": 64,
+    "triangles": 9600
+  },
+  "peak": {
+    "bytes": 194448,
+    "count": 64,
+    "triangles": 31426
+  },
+  "phone": {
+    "bytes": 105733,
+    "count": 64,
+    "triangles": 24576
+  },
+  "piano": {
+    "bytes": 369942,
+    "count": 64,
+    "triangles": 71168
+  },
+  "pine": {
+    "bytes": 454689,
+    "count": 64,
+    "triangles": 31304
+  },
+  "plant": {
+    "bytes": 272121,
+    "count": 64,
+    "triangles": 41620
+  },
+  "pram": {
+    "bytes": 1397595,
+    "count": 64,
+    "triangles": 198784
+  },
+  "rack": {
+    "bytes": 333947,
+    "count": 64,
+    "triangles": 70144
+  },
+  "register": {
+    "bytes": 236361,
+    "count": 64,
+    "triangles": 44544
+  },
+  "rock": {
+    "bytes": 28555,
+    "count": 64,
+    "triangles": 3911
+  },
+  "shelf": {
+    "bytes": 525589,
+    "count": 64,
+    "triangles": 70520
+  },
+  "skiff": {
+    "bytes": 183117,
+    "count": 64,
+    "triangles": 33024
+  },
+  "sofa": {
+    "bytes": 363149,
+    "count": 64,
+    "triangles": 79024
+  },
+  "spruce": {
+    "bytes": 458068,
+    "count": 64,
+    "triangles": 31408
+  },
+  "stool": {
+    "bytes": 70131,
+    "count": 64,
+    "triangles": 17072
+  },
+  "table": {
+    "bytes": 47391,
+    "count": 64,
+    "triangles": 9792
+  },
+  "tractor": {
+    "bytes": 2406498,
+    "count": 64,
+    "triangles": 296192
+  },
+  "tree": {
+    "bytes": 1213246,
+    "count": 64,
+    "triangles": 81152
+  },
+  "tuft": {
+    "bytes": 37896,
+    "count": 64,
+    "triangles": 3228
+  },
+  "tvstand": {
+    "bytes": 117056,
+    "count": 64,
+    "triangles": 22244
+  },
+  "vcr": {
+    "bytes": 88455,
+    "count": 64,
+    "triangles": 18172
+  },
+  "vendor": {
+    "bytes": 329635,
+    "count": 64,
+    "triangles": 59808
+  },
+  "washer": {
+    "bytes": 130056,
+    "count": 64,
+    "triangles": 32768
+  }
+}
