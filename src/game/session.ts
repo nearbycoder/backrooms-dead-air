@@ -327,9 +327,11 @@ export class Session {
     this.stream.blocked = undefined
     p.move(dt, input, this.world, this.footfall, this.stream.ready)
     if (this.world.inStore && !this.exploration.ending) this.stockroom.tick(dt)
+    const riding = !!this.world.car
     if (this.lift.active) this.lift.tick(dt)
     if (this.fallen && !this.world.car && !this.world.inStore) {
-      if (!this.lift.active) this.crossings.check(beforeX, beforeZ)
+      // A stride out of the car already changed coordinates this frame.
+      if (!riding) this.crossings.check(beforeX, beforeZ)
       this.stream.update(p.x, p.z)
       if (this.stream.blocked) {
         this.stream.waiting += dt
@@ -397,7 +399,7 @@ export class Session {
   }
   draw() {
     this.fx.time = this.time
-    this.crossings.view?.render(this.fx)
+    if (!this.world.car) this.crossings.view?.render(this.fx)
     if (this.lift.view?.pane.visible) this.lift.view.render(this.fx)
     this.engine.render(this.fx)
   }

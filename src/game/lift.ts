@@ -72,7 +72,6 @@ export class Lift {
   call(from: Target, to: Target) {
     if (this.active || this.g.current.key !== from.section) return
     this.g.incidents.interrupt()
-    this.g.crossings.close()
     this.g.sound.click()
     this.destination = to
     this.landing = from.section
@@ -102,7 +101,10 @@ export class Lift {
       next.join(plate, g.tapes, g.reels)
       this.view?.dispose()
       this.view = next
-      if (section.key !== CAR) void g.crossings.stagePassages(next, plate, section, to)
+      if (section.key !== CAR) {
+        g.crossings.landing(next)
+        void g.crossings.stagePassages(next, plate, section, to)
+      }
     } catch {
       if (current()) this.failed = true
     } finally {
@@ -125,6 +127,7 @@ export class Lift {
     g.lastMix = -1
     g.location = g.current.room.spec.name
     if (entering) {
+      g.crossings.landing(this.view)
       g.caption('A relay clicks under the floor.', 1.61)
       g.sound.one('noise', 682, 116, 0.12, 0.17)
       g.message(this.arrived ? 'Step out onto the landing.' : '', 1.3)

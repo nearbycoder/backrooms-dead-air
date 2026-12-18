@@ -87,25 +87,32 @@ export class Doorway {
     this.scene.add(plate.scene)
     this.layers.set(plate, live ?? new Decorations(plate, have, masters))
   }
-  render(fx: RenderFX) {
+  // A passenger may see an outside door through the open elevator. The
+  // outdoor view stays owned by Crossings and travels with the landing.
+  private nested?: Doorway
+  showThrough(child: Doorway) {
+    this.nested = child
+    this.scene.add(child.pane)
+  }
+  render(fx: RenderFX, source = this.engine.camera) {
     const { engine: e, camera: c, door, dest: p, link: to } = this
     const u = this.shader.uniforms
     u.time.value = fx.time
     if (!p || !to || this.disposed) return
     const { inset, w: width, h: height } = this
-    const eye = e.camera.position
+    const eye = source.position
     const [x, z] = relative(door, eye.x, eye.z),
       y = eye.y - door.y
     if (z <= inset || z > 24 || Math.abs(x) > 12.4) return
-    e.camera.updateMatrixWorld()
-    this.screen.multiplyMatrices(e.camera.projectionMatrix, e.camera.matrixWorldInverse)
+    source.updateMatrixWorld()
+    this.screen.multiplyMatrices(source.projectionMatrix, source.matrixWorldInverse)
     this.frustum.setFromProjectionMatrix(this.screen)
     if (!this.frustum.intersectsBox(this.bounds)) return
     const divisor = e.level === 0 ? 5 : e.level < 2 ? 3 : e.level < 4 ? 2 : 1
     if (this.frames && z > 3.1 && e.frame % divisor) return
     const mapped = throughDoor(door, to, eye.x, eye.z)
     c.position.set(mapped.x, y + to.y, mapped.z)
-    const close = z < 1.84 && Math.abs(x) < 2.8
+    const close = source === e.camera && z < 1.84 && Math.abs(x) < 2.8
     u.projected.value = Number(close)
     if (close) {
       const ratio = Math.min(1, Math.sqrt(3_100_000 / (e.width * e.height)))
@@ -160,6 +167,7 @@ export class Doorway {
       c.updateMatrixWorld()
     }
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
+    this.nested?.render(fx, c)
     const flashlight = fx.torch && close
     if (flashlight) e.torch(fx.bounce, c, this.scene, p, this.layers.keys())
     // Keep adjacent passages visible through the frame. Move their meshes
@@ -233,6 +241,8 @@ export class Doorway {
   }
   dispose() {
     this.disposed = true
+    if (this.nested?.pane.parent === this.scene) this.engine.scene.add(this.nested.pane)
+    this.nested = undefined
     for (const [plate, props] of this.detach()) {
       props.dispose()
       this.engine.release(plate)

@@ -96,18 +96,25 @@ export class Crossings {
       }
     }
   }
+  private opening(door: Passage | undefined, near: boolean) {
+    if (this.view && door !== this.view.door) this.close()
+    if (!door) return
+    const view = (this.view ??= new Doorway(this.g.engine, door))
+    if (near && !view.dest && !this.preparing && this.g.time - this.failedAt > 4) void this.stage(view)
+    return view
+  }
+  landing(car: Doorway) {
+    const room = car.dest!.place as Section
+    const gate = this.opening(room.door, true)
+    if (gate) car.showThrough(gate)
+  }
   check(fromX: number, fromZ: number) {
     const { g } = this
     const door = g.current.door,
       p = g.player
-    if (this.view && door !== this.view.door) this.close()
-    if (!door) return
-    if (!this.view) this.view = new Doorway(g.engine, door)
-    const distance = Math.hypot(p.x - door.x, p.z - door.z)
-    if (distance < 18 && !this.view.dest && !this.preparing && g.time - this.failedAt > 4)
-      void this.stage(this.view)
-    if (distance > 1.53 || !crossPlane(door, fromX, fromZ, p.x, p.z, p.y)) return
-    const { view } = this
+    const distance = door ? Math.hypot(p.x - door.x, p.z - door.z) : Infinity
+    const view = this.opening(door, distance < 18)
+    if (!door || !view || distance > 1.53 || !crossPlane(door, fromX, fromZ, p.x, p.z, p.y)) return
     if (!view.dest || !view.link) {
       // Hold at the last safe point only while walking into an unloaded view.
       // Turning, backing away and ordinary input keep working throughout.
@@ -124,6 +131,7 @@ export class Crossings {
     g.exploration.active = undefined
     $('usePrompt').hidden = true
     document.querySelector('[data-pad=use]')?.classList.remove('active')
+    if (g.lift.active) g.lift.clear()
     this.land(view)
   }
   private land(view: Doorway) {

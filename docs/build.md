@@ -27,6 +27,7 @@ node tests/smoke.mjs
 node tests/stockroom.mjs
 node tests/swing.mjs
 node tests/lift.mjs
+node tests/platform.mjs
 node tests/return.mjs
 node tests/first-run.mjs
 node tests/mobile.mjs

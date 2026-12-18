@@ -11,6 +11,7 @@ const cases = [
   'stockroom',
   'swing',
   'lift',
+  'platform',
   'return',
   'first-run',
   'mobile',
