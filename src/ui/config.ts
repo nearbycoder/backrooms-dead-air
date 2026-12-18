@@ -3,11 +3,19 @@ export const defaults={
   bounce:true,subtitle:true,flashes:true,showStats:false,hdr:false,touch:false,invert:false,
 }
 export type Preferences=typeof defaults
+const bounds:Partial<Record<keyof Preferences,[number,number]>>={
+  volume:[0,1],sensitivity:[.25,2.6],fov:[54,95],bob:[0,1],film:[0,1],brightness:[.51,1.8],quality:[-1,5],
+}
 export function readSettings():Preferences{
   const prefs={...defaults}
   try{
     const raw=JSON.parse(localStorage.getItem('deadair.settings')||'{}')
-    for(const [k,v] of Object.entries(defaults))if(typeof raw[k]===typeof v)Object.assign(prefs,{[k]:raw[k]})
+    for(const [k,v] of Object.entries(defaults)){
+      const value=raw[k],range=bounds[k as keyof Preferences]
+      if(typeof value!==typeof v||range&&(!Number.isFinite(value)||value<range[0]||value>range[1]))continue
+      if(k==='quality'&&!Number.isInteger(value))continue
+      Object.assign(prefs,{[k]:value})
+    }
   }catch{ /* private browsing */ }
   return prefs
 }

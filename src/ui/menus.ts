@@ -124,7 +124,7 @@ export class Menus {
           const engine=this.game()?.engine
           const active=n===-1?(engine?.auto?engine.level:initialLevel()):n
           const name=presets[active].name
-          const size=qualitySize(active,window.innerWidth,window.innerHeight,devicePixelRatio)
+          const size=qualitySize(active,window.innerWidth,window.innerHeight,devicePixelRatio,engine?.gl.capabilities.maxTextureSize,n===-1?engine?.adaptive.scale:1)
           const display=(n===-1?'Auto · ':'')+name
           $('gpuName').textContent=display;input.setAttribute('aria-valuetext',display)
           $('resolution').textContent=size.width+' × '+size.height+' px · '+(n===-1?'Adapts to frame time.':active===0?'Lowest load. Baked light and simple shadows.':active===5?'Full display resolution and maximum effects.':'Tunes shadows, reflections and light samples.')

@@ -35,10 +35,73 @@ export function torus(b:Batch,R:number,r:number,palette:Finish[],n=32,m=12){
     }
   }
 }
-export const floatGeometry=(n:number)=>{
+// Revolve an inflatable panel from one end of its seam to the other. Each band
+// gets its own normals to preserve the shallow scallop between vinyl panels.
+function balloon(b:Batch,center:V,scale:V,palette:Finish[],tilt=0,n=24,m=12){
+  const ct=Math.cos(tilt),st=Math.sin(tilt)
+  for(let i=0;i<n;i++){
+    const skin=palette[Math.floor(i*palette.length/n)]
+    for(let j=0;j<m;j++){
+      const index=b.count
+      for(let k=0;k<4;k++){
+        const u=(i+Number(k===1||k===2))/n,v=(j+Number(k>1))/m
+        const a=TAU*u,r=(v-.5)*Math.PI
+        const nx=Math.cos(a)*Math.cos(r),ny=Math.sin(r),nz=Math.sin(a)*Math.cos(r)
+        const y=ny*scale[1],z=nz*scale[2]
+        const N=unit([nx/scale[0],ny/scale[1],nz/scale[2]])
+        b.write(center[0]+nx*scale[0],center[1]+y*ct-z*st,center[2]+y*st+z*ct,N[0],N[1]*ct-N[2]*st,N[1]*st+N[2]*ct,u,v,-1,0,skin)
+      }
+      b.quad(index,true)
+    }
+  }
+}
+const swan=(b:Batch)=>{
+  const white=material(0xedeee6,'tile',.96,.236,.019),cream=paint(0xd6d6ce)
+  const orange=paint(0xfb6f18),eye=paint(0x1a1816)
+  torus(b,.625,.228,[white],56,16)
+  balloon(b,[0,.056,0],[.453,.072,.453],[cream])
+  for(const sign of [-1,1]){
+    balloon(b,[sign*.553,.26,-.03],[.264,.267,.709],[white],.24)
+    for(let k=0;k<4;k++){
+      balloon(b,[sign*(.744-k*.022),.264+k*.069,-.164-.075*k],[.103,.085,.423-.038*k],[white],.333,14,7)
+    }
+    balloon(b,[sign*.184,.267,-.65],[.225,.173,.422],[white],.558)
+  }
+  const path=new T.CatmullRomCurve3([[0,.093,.602],[0,.334,.756],[0,.624,.703],[0,.943,.525],[0,1.272,.463],[0,1.383,.66]].map(p=>new T.Vector3(...p)))
+  const {normals,binormals}=path.computeFrenetFrames(26,false)
+  for(let i=0;i<26;i++){
+    const j=b.count
+    for(const l of [i,i+1]){
+      const h=l/26,R=.116+.084*(1-h)**3+.036*h**4,pos=path.getPointAt(h)
+      for(let k=0;k<=16;k++){
+        const a=k/16*TAU
+        const N=normals[l].clone().multiplyScalar(Math.sin(a)).addScaledVector(binormals[l],Math.cos(a)),v=pos.clone().addScaledVector(N,R)
+        b.write(v.x,v.y,v.z,N.x,N.y,N.z,k/16,h,-1,0,white)
+      }
+    }
+    for(let k=0;k<16;k++){
+      const p=j+k
+      b.reserve(6);b.ids.set([p,p+17,p+18,p,p+18,p+1],b.at);b.at+=6
+    }
+  }
+  balloon(b,[0,1.37,.708],[.164,.158,.223],[white],.119)
+  balloon(b,[0,1.342,.912],[.124,.103,.112],[eye],.3)
+  balloon(b,[0,1.29,1.026],[.112,.063,.17],[orange],.285)
+  for(const s of [-1,1]){
+    balloon(b,[s*.147,1.398,.784],[.021,.036,.039],[eye],.15,12,8)
+    balloon(b,[s*.165,1.415,.79],[.007,.012,.008],[white],0,10,6)
+  }
+}
+
+export const floatGeometry=(n:number,sculpture=false)=>{
   const b=new Batch()
   const red=material(0xdc3921,'tile',.92,.24,.04),ivory=material(0xf3edce,'tile',.83,.23,.02)
-  torus(b,.358,.104,n%2?[red,ivory,red,ivory,red,ivory,red,ivory]:[material(0xffb943,'tile',.93,.214,.018)],48,16)
+  if(sculpture)swan(b)
+  else if(n%4===2){
+    const colors=[red,ivory,paint(0x63b4c3),ivory,paint(0xffb633),ivory]
+    balloon(b,[0,.105,0],[.287,.287,.287],colors,.316,42,16)
+    balloon(b,[0,.372,.087],[.061,.019,.061],[ivory],.316,16,6)
+  }else torus(b,.358,.104,n%2?[red,ivory,red,ivory,red,ivory,red,ivory]:[material(0xffb943,'tile',.93,.214,.018)],48,16)
   return b.finish()
 }
 export function cassette(){
@@ -142,7 +205,7 @@ export class Decorations {
       this.reels.push(reel,glow)
     }
     room.floats.forEach((spot,i)=>{
-      this.objects.push({mesh:mesh(floatGeometry(i),spot),spot})
+      this.objects.push({mesh:mesh(floatGeometry(i,room.id==='lantern-bath'),spot),spot})
     })
     if(room.leaks.length){
       const g=new T.BufferGeometry(),p=[]

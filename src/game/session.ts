@@ -37,6 +37,7 @@ export class Session {
   pips=0
   seed=0
   fx:RenderFX={time:0,dt:.016,glitch:0,fade:0,film:.68,bounce:true,torch:false,pressure:0,brightness:1,flicker:1,exposureLock:false}
+  lockUntil=0
   messageEnd=0
   captionEnd=0
   frameId=0
@@ -61,7 +62,7 @@ export class Session {
     window.addEventListener('pagehide',()=>saveRun(this))
     $('gamePause').onclick=()=>this.action('pause')
     window.addEventListener('resize',()=>{if(this.live){this.engine.resize();if(this.paused)this.draw()}})
-    this.engine.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.quit();this.fail(Error('Graphics context lost. Reload the page to restore the GPU.'))})
+    this.engine.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();saveRun(this);this.quit();this.fail(Error('Graphics context lost. Reload the page to restore the GPU.'))})
   }
   async init(progress:(v:number)=>void){
     await this.engine.init(progress)
@@ -161,7 +162,7 @@ export class Session {
     }
     if(a==='bounce'){
       this.prefs.bounce=!this.prefs.bounce;saveSettings(this.prefs)
-      this.fx.exposureLock=true;this.updatePrefs()
+      this.lockUntil=this.time+2.85;this.fx.exposureLock=true;this.updatePrefs()
       this.message('Bounced light '+(this.prefs.bounce?'on':'off')+' · Exposure locked',2.45)
     }
     if(a==='signal'||a==='use'||a==='chalk')this.interact(a)
@@ -226,7 +227,7 @@ export class Session {
       this.elapsed+=dt
       this.studied.add(this.current.key)
     }
-    if(this.fx.exposureLock&&this.time>this.messageEnd+.4)this.fx.exposureLock=false
+    if(this.fx.exposureLock&&this.time>this.lockUntil)this.fx.exposureLock=false
     const sec=this.current
     if(sec.room.spec.name!==this.location){
       const prev=this.location

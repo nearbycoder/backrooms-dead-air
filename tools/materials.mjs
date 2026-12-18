@@ -66,3 +66,5 @@ async function prepare([name,id,chroma,contrast]){
 }
 for(let i=0;i<sources.length;i+=2)await Promise.all(sources.slice(i,i+2).map(prepare))
 await writeFile('docs/materials.md','# Surface scans\n\nThe following [Poly Haven](https://polyhaven.com/license) scans are CC0. Source maps are rebalanced and packed by `node tools/materials.mjs` before use.\n\n'+sources.map(([name,id])=>'- ['+assets[id].name+'](https://polyhaven.com/a/'+id+') by '+Object.keys(assets[id].authors).join(', ')+' ('+name+')').join('\n')+'\n')
+
+await import('./compact.mjs')

@@ -37,6 +37,10 @@ export class Engine {
   cache=new Map<string,Promise<Template>>()
   loading=new Map<string,number>()
   maps!:Maps
+  surfaceJob=0
+  surfaceRevision=0
+  compact=false
+  get wantsCompact(){return this.level<2||this.auto&&matchMedia('(pointer:coarse)').matches}
   optics:Optics
   display:ExtendedDisplay
   projector=new Projector()
@@ -88,19 +92,38 @@ export class Engine {
     this.scene.background=new T.Color(.035,.028,.013)
   }
   async init(update:(n:number)=>void=()=>{}){
-    const tex=await surfaces(this.level<2,update)
+    this.compact=this.wantsCompact
+    const tex=await surfaces(this.compact,update)
     this.maps={...tex,signs:new Signs()}
+  }
+  refreshMaterials(){
+    if(!this.maps)return
+    const small=this.wantsCompact,generation=++this.surfaceRevision
+    window.clearTimeout(this.surfaceJob)
+    if(this.compact===small)return
+    // Swiping through a row of settings should only start one transfer.
+    this.surfaceJob=window.setTimeout(async()=>{
+      try{
+        const next=await surfaces(small,()=>{})
+        if(generation!==this.surfaceRevision){next.albedo.dispose();next.normal.dispose();return}
+        this.maps.albedo.dispose();this.maps.normal.dispose()
+        Object.assign(this.maps,next);this.compact=small
+        for(const plate of this.plates.values())plate.set({uAlbedo:next.albedo,uNormal:next.normal})
+      }catch{
+        // The previous set stays usable if the user is temporarily offline.
+      }
+    },280)
   }
   quality(value:number){
     const old=this.level
     this.auto=value<0
     this.level=this.auto?initialLevel():clamp(value,0,presets.length-1)
-    this.adaptive.clear()
+    this.adaptive.clear();this.refreshMaterials()
     if(old!==this.level)for(const p of this.plates.values())p.dropGPU()
     this.resize()
   }
   resize(w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight){
-    const {width,height}=qualitySize(this.level,w,h,window.devicePixelRatio||1,this.gl.capabilities.maxTextureSize)
+    const {width,height}=qualitySize(this.level,w,h,window.devicePixelRatio||1,this.gl.capabilities.maxTextureSize,this.auto?this.adaptive.scale:1)
     this.width=width;this.height=height
     this.camera.aspect=w/h
     this.camera.updateProjectionMatrix()
@@ -310,10 +333,11 @@ export class Engine {
   render(fx:RenderFX){
     const p=this.active;if(!p)return
     if(this.auto&&!this.skipAdaptive){
+      const scale=this.adaptive.scale
       const level=this.adaptive.update(fx.dt,this.level)
-      if(level!==this.level){
-        this.level=level
-        for(const plate of this.plates.values())plate.dropGPU()
+      if(level!==this.level||scale!==this.adaptive.scale){
+        this.level=level;this.refreshMaterials()
+        if(scale===this.adaptive.scale)for(const plate of this.plates.values())plate.dropGPU()
         this.resize()
       }
     }
@@ -353,6 +377,7 @@ export class Engine {
     if(this.display.ready)this.display.present()
   }
   dispose(){
+    this.surfaceRevision++;window.clearTimeout(this.surfaceJob)
     this.clear()
     for(const value of this.cache.values())void value.then(d=>d.dispose())
     this.cache.clear()

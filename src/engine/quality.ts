@@ -9,8 +9,9 @@ export const presets = [
   {name:'Native', pixels:Infinity, mirror:1, sun:3072, torch:1536, probes:192, bounce:64, ao:16, volume:16, grit:1, distance:46},
 ]
 export type Preset=typeof presets[number]
-export function qualitySize(level:number,w:number,h:number,dpr:number,limit=8192){
-  const ratio=Math.min(dpr,Math.sqrt(presets[level].pixels/(w*h)),limit/Math.max(w,h))
+export function qualitySize(level:number,w:number,h:number,dpr:number,limit=8192,scale=1){
+  w=Math.max(1,w);h=Math.max(1,h)
+  const ratio=Math.min(dpr,Math.sqrt(presets[level].pixels/(w*h)),limit/Math.max(w,h))*scale
   return {width:Math.max(2,Math.floor(w*ratio/2)*2),height:Math.max(2,Math.floor(h*ratio/2)*2)}
 }
 export function initialLevel(){
@@ -23,20 +24,40 @@ export function initialLevel(){
 }
 export class Adaptive {
   private samples:number[]=[]
+  private seconds=0
   private fast=0
-  private cooldown=2
-  clear(){this.cooldown=2;this.samples=[];this.fast=0}
+  private cooldown=1.35
+  private hold=0
+  private reductions=0
+  get scale(){return [1,.77,.59][this.reductions]}
+  clear(){
+    this.cooldown=1.35;this.samples=[];this.seconds=0
+    this.fast=this.hold=this.reductions=0
+  }
   update(dt:number,level:number){
+    if(!Number.isFinite(dt)||dt>.8||dt<=0)return level
+    this.hold=Math.max(0,this.hold-dt)
     if(this.cooldown>0){this.cooldown-=dt;return level}
-    if(dt>.25||dt<=0)return level
     this.samples.push(dt)
-    if(this.samples.length<54)return level
-    const ms=this.samples.sort((a,b)=>a-b)[34]*1000
-    this.samples=[]
-    if(ms>29&&level>0){this.cooldown=3.2;this.fast=0;return level-1}
-    if(ms<17.75&&level<4)this.fast++
+    this.seconds+=dt
+    if(this.samples.length<9||this.samples.length<60&&this.seconds<1.05)return level
+    const ms=this.samples.sort((a,b)=>a-b)[Math.floor(this.samples.length*.64)]*1000
+    const elapsed=this.seconds
+    this.samples=[];this.seconds=0
+    // Short stalls (loading a new area, shader compilation) should not change
+    // the picture. Wait a full minute before retrying a level that proved slow.
+    if(ms>29&&(level>0||this.reductions<2)){
+      this.cooldown=ms>56?.67:2.13;this.fast=0;this.hold=60
+      if(level===0)this.reductions++
+      return Math.max(0,level-(ms>66?2:1))
+    }
+    if(ms<17.75&&level<4&&this.hold<=0)this.fast+=elapsed
     else this.fast=0
-    if(this.fast>=9){this.clear();this.cooldown=6;return level+1}
+    if(this.fast>=10){
+      this.fast=0;this.cooldown=4
+      if(this.reductions){this.reductions--;return level}
+      return level+1
+    }
     return level
   }
 }

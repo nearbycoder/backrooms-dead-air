@@ -27,7 +27,7 @@ export async function surfaces(small:boolean,update:(n:number)=>void){
     async function worker(){
       while(list.length){
         const {name,i}=list.shift()!
-        const image=await bitmap('materials/'+name+(normal?'-n':'')+'.webp',dim)
+        const image=await bitmap('materials/'+(small?'compact/':'')+name+(normal?'-n':'')+'.webp',dim)
         ctx.drawImage(image,0,0,dim,dim)
         image.close()
         data.set(ctx.getImageData(0,0,dim,dim).data,i*dim*dim*4)
@@ -40,6 +40,9 @@ export async function surfaces(small:boolean,update:(n:number)=>void){
     tex.generateMipmaps=true
     tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
     tex.anisotropy=small?2:4;tex.needsUpdate=true
+    // Immutable arrays are only uploaded once. The context-loss path reloads
+    // these files, so the 20 / 80 MiB staging buffer can be collected.
+    tex.onUpdate=()=>{tex.image.data=new Uint8Array(0);tex.onUpdate=null}
     return tex
   }
   const [albedo,normal]=await Promise.all([layer(false),layer(true)])
