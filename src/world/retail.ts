@@ -7,7 +7,7 @@ import {arch,colonnade,skylight,local,rail,windowBank,stepsWithRails,beam,fixtur
 export const arcadeIDs=['concourse','quarters','foodcourt','lockin','vacant','palm','latefee','atrium','clearance','fountain','pastel','matinee','concierge','closing','wash','midway']
 export const nightIDs=['avenue','orchard','stop','heights','surplus','lantern','blacktop','row','asleep','bus','roadwork','signal','repeater','kitchen','porch','exit']
 const teal=paint(0x326769),salmon=paint(0xcc675c),cream=paint(0xd1c7a5),offblack=paint(0x171a22)
-const shops=['PENNY ARCADE','FOTO  1 HOUR','WEST COURT','SALON   44','REWIND','SUN PALMS','CINEMA   III','ICE CREAM','SHOES','VACANCY','AFTER HOURS','RECORDS','WASH   &   DRY','MOTEL','OPEN   24 H','LUGGAGE']
+export const shops=['PENNY ARCADE','FOTO  1 HOUR','WEST COURT','SALON   44','REWIND','SUN PALMS','CINEMA   III','ICE CREAM','SHOES','VACANCY','AFTER HOURS','RECORDS','WASH   &   DRY','MOTEL','OPEN   24 H','LUGGAGE']
 function shutter(r:Room,x:number,z:number,w:number,a:number,id:number,kind=0){
   const t=local(x,z,a)
   const hue=[0xfe9e8d,0x94efe9,0xffce88,0xff98c2][id%4]
@@ -159,7 +159,7 @@ export function mall(id:string){
   r.scatter(3.41,2.05,1.6,109,1)
   return r
 }
-function streetlamp(r:Room,x:number,z:number,a=0,on=true){
+export function streetlamp(r:Room,x:number,z:number,a=0,on=true){
   const t=local(x,z,a)
   r.tube(t(0,0,0),t(0,4.87,0),.097,steelPipe,10,.056)
   r.tube(t(0,0,0),t(0,.58,0),.176,dark,8,.123)
@@ -169,7 +169,7 @@ function streetlamp(r:Room,x:number,z:number,a=0,on=true){
   if(on)r.lamp(t(0,0,1.44)[0],t(0,0,1.44)[2],89,0xffb258,5.012,a+Q,.816,.427)
   r.block(x,z,.217,.217)
 }
-function house(r:Room,x:number,z:number,a:number,num:number,inside=false){
+export function house(r:Room,x:number,z:number,a:number,num:number,inside=false){
   const t=local(x,z,a),rng=r.r
   const hue=rng.pick([0x748081,0x706565,0x575e69,0x7e8476])
   const siding=material(hue,'wood',2.147,.668,.42,STYLE.plank)

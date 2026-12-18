@@ -15,7 +15,7 @@ function partition(r:Room,x:number,z:number,w:number,h:number,a:number,m:Finish)
   r.box(x,h+.016,z,w+.031,.044,.103,grey,a)
   r.box(x,.058,z,w,.109,.088,grey,a)
 }
-function workstation(r:Room,x:number,z:number,a=0){
+export function workstation(r:Room,x:number,z:number,a=0){
   const rng=r.r,t=local(x,z,a)
   prop(r,'desk',x,z,a)
   if(rng()>.21){
@@ -36,7 +36,7 @@ function workstation(r:Room,x:number,z:number,a=0){
   if(rng()>.27)prop(r,'officechair',cx,cz,Math.PI+a+rng.range(-.66,.66))
   if(rng()>.56)r.scatter(cx,cz,1.252,54,1)
 }
-function luminousWindow(r:Room,x:number,z:number,w:number,a=0){
+export function luminousWindow(r:Room,x:number,z:number,w:number,a=0){
   const t=local(x,z,a)
   windowBank(r,x,z,w,1.91,1.746,a,Math.ceil(w/1.5))
   for(let i=0;i<r.r.int(10)+7;i++)r.box(...t(0,2.655-i*.057,.172),w,.034,.083,cream,a,false,i%3===0)
@@ -179,7 +179,7 @@ function conduitCopy(r:Room){
     r.model('carton',x,.394,.252,-.06)
   }
 }
-function chandelier(r:Room,x:number,z:number,y:number,size=1){
+export function chandelier(r:Room,x:number,z:number,y:number,size=1){
   r.tube([x,y+.13,z],[x,r.h,z],.018,brass)
   r.tube([x,y-.14,z],[x,y+.4,z],.09,gilt,12,.048)
   for(let j=0;j<9;j++){
@@ -201,7 +201,7 @@ function hotelWall(r:Room,x:number,z:number,w:number,a=0){
   }
   for(let j=-1;j<=1;j++)r.box(...t(j*w*.354,.53,0),.057,.906,.343,walnut,a)
 }
-function hotelDoor(r:Room,x:number,z:number,a:number,number:number,wrong=false){
+export function hotelDoor(r:Room,x:number,z:number,a:number,number:number,wrong=false){
   const t=local(x,z,a)
   r.box(...t(0,1.22,0),1.257,2.44,.083,walnut,a)
   r.box(...t(0,1.17,.058),1.068,2.34,.082,mahogany,a)
@@ -223,7 +223,7 @@ function hotelDoor(r:Room,x:number,z:number,a:number,number:number,wrong=false){
     r.area(t(0,.074,.197),rot([1,0,0],a),[0,.112,0],0xffd692,8,false)
   }
 }
-function sconce(r:Room,x:number,z:number,a:number){
+export function sconce(r:Room,x:number,z:number,a:number){
   const t=local(x,z,a)
   r.box(...t(0,1.932,0),.152,.416,.065,gilt,a)
   r.tube(t(0,1.839,0),t(0,1.839,.219),.025,gilt)

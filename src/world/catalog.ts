@@ -1,3 +1,5 @@
+import {annex} from './annex'
+import {wings,annexIndex} from './annex/library'
 import {baths} from './baths'
 import {landmark} from './landmarks'
 import {siteIDs,siteIndex,bathIDs} from './sites'
@@ -8,8 +10,10 @@ import {poolIDs,pool} from './pools'
 import {yellow,yellowIDs} from './threshold'
 import {videoStore} from './store'
 import type {Room} from './room'
-export const catalog=['store',...yellowIDs,...poolIDs,...garageIDs,...pipeIDs,...officeIDs,...hotelIDs,...arcadeIDs,...nightIDs,...siteIDs,...bathIDs]
+export const catalog=['store',...yellowIDs,...poolIDs,...garageIDs,...pipeIDs,...officeIDs,...hotelIDs,...arcadeIDs,...nightIDs,...siteIDs,...bathIDs,...wings]
 export function generate(id:string):Room{
+  const index=annexIndex(id)
+  if(wings[index]===id)return annex(index)
   if(bathIDs.includes(id))return baths(id)
   if(siteIndex.has(id))return landmark(id)
   if(id==='store')return videoStore()

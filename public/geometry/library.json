@@ -144,6 +144,11 @@
     "count": 64,
     "triangles": 41620
   },
+  "pram": {
+    "bytes": 1403678,
+    "count": 64,
+    "triangles": 198784
+  },
   "rack": {
     "bytes": 328092,
     "count": 64,

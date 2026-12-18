@@ -2,5 +2,5 @@ import {defineConfig} from 'vite'
 export default defineConfig({
   base:'./',
   build: {target:'es2022',assetsInlineLimit:1024,chunkSizeWarningLimit:750},
-  server:{host:'127.0.0.1'},
+  server:{host:'127.0.0.1',watch:{ignored:['**/.work/**']}},
 })

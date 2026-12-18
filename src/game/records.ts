@@ -2,6 +2,7 @@ import {sites,siteIDs,landmarkCenter,bathIDs,bathZone} from '../world/sites'
 import {globalSpot,identify,cell,key,zones} from '../world/atlas'
 import {place,type Spot,type Zone} from '../world/room'
 import {byZone} from '../world/catalog'
+import {wings,districtOf} from '../world/annex/library'
 import points from '../world/points.json'
 import {type Body} from './physics'
 import {hash,random} from '../world/math'
@@ -19,6 +20,7 @@ export const records:Record<string,Recording>={
 const directory:Record<string,number[][]>=points
 const zoneOf=Object.fromEntries(Object.entries(byZone).flatMap(([zone,ids])=>ids.map(id=>[id,zone]))) as Record<string,Zone>
 zoneOf.threshold='yellow'
+wings.forEach((id,i)=>zoneOf[id]=districtOf(i))
 for(const id of bathIDs)zoneOf[id]=bathZone(id)
 siteIDs.forEach((v,i)=>zoneOf[v]=sites[Math.floor(i/9)].zone)
 export type Target={kind:'tape'|'phone'|'lift'|'reel',section:string,zone:Zone,point:Spot}

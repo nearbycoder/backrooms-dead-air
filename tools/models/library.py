@@ -592,7 +592,57 @@ def hydrant(k):
     for s in [-1,1]:pipe((s*.267,.491,0),(s*.312,.491,0),.12,STEEL,8)
     spindle(0,.813,0,.053,.078,BRASS,6)
 
-kinds={'chair':chair,'officechair':officechair,'sofa':seat,'bed':lambda k:seat(k,True),'bench':bench,'table':table,
+def pram(k):
+    # Pressed steel carriage with a folding, empty canvas hood.
+    finish=pick([TEAL,RED,IVORY,NAVY,LEATHER,EMERALD,BLUE,OLIVE])
+    trim=pick([BRASS,CHROME,STEEL])
+    lining=pick([LINEN,IVORY,FOAM])
+    wheel=span(.124,.163)
+    w=span(.53,.616)
+    h=span(.585,.636)
+    for side in [-1,1]:
+        for end in [-1,1]:
+            q=end*.263
+            with local(trans((q,wheel,side*.29))@rx(pi*.5)):
+                ring(0,0,0,wheel-.023,.023,RUBBER,20)
+                ring(0,0,0,wheel-.047,.009,trim,16,5)
+                spindle(0,-.041,0,.032,.082,trim,10)
+                for i in range(6):
+                    a=pi*i/3+k*.19
+                    pipe((0,0,0),((wheel-.045)*cos(a),0,(wheel-.045)*sin(a)),.004,STEEL,5)
+            pipe((q,wheel,side*.26),(-q,h-.07,side*.27),.017,trim)
+            pipe((q,wheel,-.266),(q,wheel,.266),.014,STEEL)
+        x=span(-.465,-.431)
+        cable([(-.144,h-.041,side*.266),(x,.798,side*.261),(-.566,.93,side*.233)],.019,trim)
+    pipe((-.566,.93,-.254),(-.566,.93,.254),.026,LEATHER)
+    box(0,h-.088,0,.853,.169,w,finish,.057)
+    box(0,h-.018,0,.884,.068,w+.015,trim,.023)
+    box(0,h+.025,0,.87,.137,w,finish,.041)
+    box(0,h+.1,0,.784,.052,w-.079,lining,.022)
+    box(.215,h+.146,0,.248,.061,w-.092,lining,.026)
+    for side in [-1,1]:
+        pipe((-.408,h+.111,side*w*.47),(.401,h+.111,side*w*.47),.019,trim,8)
+    rad=span(.29,.371)
+    opening=span(1.04,1.85)
+    prev=[]
+    for j in range(10):
+        t=opening*j/9
+        row=[]
+        for i in range(9):
+            a=(i/8-.5)*pi
+            r=rad+.104*cos(a)
+            row.append(add((.107+r*cos(t),h+.1+r*sin(t),.5*w*sin(a))))
+            if i and prev:face([prev[i-1],prev[i],row[i],row[i-1]],finish,True)
+        prev=row
+        if j%3==0:
+            cable([(.107+(rad+.107*cos(a))*cos(t),h+.1+(rad+.107*cos(a))*sin(t),.5*w*sin(a)) for a in [(i/6-.5)*pi for i in range(7)]],.008,trim,5)
+    for s in [-1,1]:
+        o=add((.107,h+.1,s*w*.5))
+        row=[add((.107+rad*cos(j*opening/9),h+.1+rad*sin(j*opening/9),s*w*.5)) for j in range(10)]
+        for j in range(9):face([o,row[j],row[j+1]],finish)
+        pipe((.107,h+.1,s*(w*.5-.01)),(.107,h+.1,s*(w*.5+.022)),.036,trim,10)
+
+kinds={'pram':pram,'chair':chair,'officechair':officechair,'sofa':seat,'bed':lambda k:seat(k,True),'bench':bench,'table':table,
        'desk':lambda k:table(k,True),'shelf':shelf,'bookcase':lambda k:shelf(k,True),'carton':carton,'stool':stool,
        'crt':crt,'vcr':vcr,'register':register,'phone':phone,'mug':mug,'clock':clock,'lamp':lamp,'plant':plant,
        'bin':binprop,'vendor':vendor,'fan':fan,'rack':rack,'barrel':barrel,'boiler':lambda k:barrel(k,True),

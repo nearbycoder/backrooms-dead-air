@@ -12,6 +12,9 @@ const flags=['-std=c++20','-O3','-ffast-math','-march=native','-fopenmp']
 execFileSync(process.env.CXX||'c++',[...flags,'tools/bake/tracer.cpp','-o',dir+'/trace'],{stdio:'inherit'})
 const spp=Number(process.env.SPP??768),bounces=Number(process.env.BOUNCES??5)
 const selected=process.argv.slice(2)
+const queue=selected.length?selected:catalog
+const source=fs.readFileSync('tools/bake/tracer.cpp')
+const manifest='public/light/index.json'
 const times:Record<string,{samples:number,bounces:number,sha:string}>=fs.existsSync('public/light/index.json')?JSON.parse(fs.readFileSync('public/light/index.json','utf8')):{}
 const format=(v:V)=>v.map(x=>+x.toFixed(6)).join(' ')
 function exportScene(r:Room){
@@ -38,10 +41,10 @@ function exportScene(r:Room){
   ].join('\n')+'\n'
   return {data,width,height}
 }
-for(const id of selected.length?selected:catalog){
+for(const id of queue){
   const r=generate(id)
   const {data,width,height}=exportScene(r)
-  const sha=createHash('sha256').update(data).update(fs.readFileSync('tools/bake/tracer.cpp')).digest('hex').slice(0,12)
+  const sha=createHash('sha256').update(data).update(source).digest('hex').slice(0,12)
   const old=times[id]
   const base=dir+'/'+id, out='public/light/'+id+'.webp'
   if(old?.sha===sha&&old.samples>=spp&&old.bounces>=bounces&&fs.existsSync(out)&&!process.env.FORCE)continue
@@ -53,8 +56,11 @@ for(const id of selected.length?selected:catalog){
   const buffer=fs.readFileSync(base+'.rgba')
   // The fourth channel is static sun visibility. Never premultiply RGB by it.
   const img=sharp(buffer,{raw:{width,height:height*2,channels:4}}).webp({lossless:true,effort:4,exact:true})
-  await img.toFile(out)
-  if(fs.existsSync('public/light/index.json'))Object.assign(times,JSON.parse(fs.readFileSync('public/light/index.json','utf8')))
+  const tmp=base+'.webp'
+  await img.toFile(tmp)
+  fs.renameSync(tmp,out)
+  if(fs.existsSync(manifest))Object.assign(times,JSON.parse(fs.readFileSync(manifest,'utf8')))
   times[id]={samples:spp,bounces,sha}
-  fs.writeFileSync('public/light/index.json',JSON.stringify(times,null,2)+'\n')
+  fs.writeFileSync(dir+'/index-'+process.pid+'.json',JSON.stringify(times,null,2)+'\n')
+  fs.renameSync(dir+'/index-'+process.pid+'.json',manifest)
 }
