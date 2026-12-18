@@ -15,7 +15,7 @@ Open [the local game](http://127.0.0.1:5173/). A second terminal can run `npm te
 
 ## Verifying a release
 
-The Node tests cover placement, route continuity, encounters, portal clearances, lightmap inputs and dimensions, model data and quality budgets. The framebuffer and interaction tests use Playwright. Install Chromium once with `npx playwright install chromium`. The browser helper can also use a Chromium executable specified by `CHROME`. Use a GPU for profiling. `CPU=1` is for software-rendered checks.
+The Node tests cover placement, route continuity, encounters, portal clearances, lightmap inputs and dimensions, model data and quality budgets. The framebuffer and interaction tests use Playwright. Install Chromium once with `npx playwright install chromium`. The browser helper can also use a Chromium executable specified by `CHROME`. For the site, smoke and first-run tests you can also install Playwright Firefox and WebKit and set `ENGINE=firefox` or `ENGINE=webkit`. Use a GPU for profiling. `CPU=1` is for software-rendered checks.
 
 Run `npm run test:browser` for the browser integration suite. It starts its own isolated Vite server. You can also select cases by name, for example `npm run test:browser -- doors portals`.
 
@@ -24,6 +24,7 @@ With the development server running, these commands exercise individual parts of
 ```sh
 node tests/site.mjs
 node tests/smoke.mjs
+node tests/stockroom.mjs
 node tests/first-run.mjs
 node tests/mobile.mjs
 node tests/graphics.mjs

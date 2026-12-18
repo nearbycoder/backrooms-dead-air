@@ -9,7 +9,9 @@ async function bitmap(file: string, size?: number) {
   return await createImageBitmap(blob, opts)
 }
 export async function lightMap(id: string) {
-  const pixels = await bitmap('light/' + id + '.webp')
+  // Keep the production atlas layout and its lighting in the same release.
+  const version = import.meta.env.PROD ? '?bake=' + import.meta.env.LIGHT_VERSION : ''
+  const pixels = await bitmap('light/' + id + '.webp' + version)
   const tex = new T.Texture(pixels)
   tex.minFilter = tex.magFilter = T.LinearFilter
   tex.flipY = false

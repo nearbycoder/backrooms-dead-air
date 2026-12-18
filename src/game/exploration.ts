@@ -217,7 +217,7 @@ export class Exploration {
     const g = this.g
     if (this.shifting) return
     if (!g.fallen) {
-      g.message('Take the last return through the staff doorway.', 3)
+      g.message('Open the door at the end of the staff corridor.', 3)
       return
     }
     if (a === 'chalk') {

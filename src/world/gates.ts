@@ -6,13 +6,15 @@ import { Room } from './room'
 import { steel, dark, recolor, concrete, brass, tarnish, wood } from './surfaces'
 import { local } from './architecture'
 
-// Every cell except the shop has one guaranteed link to a cell with a smaller
-// Manhattan radius. That spanning tree prevents disconnected islands. The
-// additional edges make loops and dead ends, even thousands of rooms away.
+// Every cell has a path toward the origin. The space behind the latched
+// stockroom door takes a three-edge detour through the east corridor.
 export function parent(seed: number, x: number, z: number) {
+  if (x === 0 && z === 1) return [1, 1]
+  if (x === 1 && z === 1) return [1, 0]
   return z === 0 || (x !== 0 && hash(seed, x, z, 523) & 1) ? [x - Math.sign(x), z] : [x, z - Math.sign(z)]
 }
 export function passages(seed: number, x: number, z: number, nx: number, nz: number) {
+  if (x === 0 && nx === 0 && Math.min(z, nz) === 0 && Math.max(z, nz) === 1) return 0
   if (x === nx && x === 0 && Math.min(z, nz) >= -2 && Math.max(z, nz) <= 0) return 2
   if (bathsAt(x, z) && bathsAt(nx, nz)) return x === nx ? 2 : 7
   const a = landmarkAt(seed, x, z),

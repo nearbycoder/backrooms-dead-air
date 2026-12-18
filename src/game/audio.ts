@@ -225,13 +225,27 @@ export class Sound {
         )
       }
   }
-  fall() {
-    this.one('noise', 901, 91, 0.31, 1.25, 0, 0, 0.6, 0.119)
-    this.one('sawtooth', 108, 21, 0.065, 1.29, 0, 0.13)
-    this.one('sine', 93, 31, 0.4, 1.13, 0, 0.21)
-    this.one('noise', 4560, 789, 0.24, 0.632, 0, 0.48)
-    this.one('sine', 112, 26, 0.34, 0.86, 0, 0.711)
-    this.onCaption?.('The floor gives way.')
+  door(part: 'open' | 'close' | 'latch') {
+    if (part === 'open') {
+      this.one('noise', 3109, 581, 0.17, 0.064, -0.18)
+      this.one('sine', 754, 532, 0.056, 0.086, -0.17, 0.012)
+      this.one('noise', 1173, 246, 0.132, 0.17, -0.16, 0.081)
+      this.one('sine', 227, 106, 0.095, 0.18, -0.11, 0.074)
+      this.onCaption?.('The latch clicks. Fluorescent lights hum beyond the door.')
+    }
+    if (part === 'latch') {
+      this.one('noise', 499, 61, 0.228, 0.266, 0)
+      this.one('sine', 112, 41, 0.27, 0.392, 0)
+      this.one('noise', 4751, 1532, 0.16, 0.082, -0.056, 0.07)
+      this.one('triangle', 560, 393, 0.069, 0.123, -0.065, 0.062)
+      this.onCaption?.('The lock snaps shut.')
+      return
+    }
+    const open = part === 'open'
+    this.one('noise', open ? 664 : 148, open ? 159 : 769, 0.04, 0.69, 0.27, 0.065, 0.56, 0.176)
+    this.one('sine', open ? 577 : 746, open ? 811 : 485, 0.024, 0.52, 0.29, 0.12, 1, 0.161)
+    this.one('triangle', open ? 278 : 349, open ? 357 : 215, 0.023, 0.57, 0.31, 0.18, 1, 0.165)
+    if (!open) this.onCaption?.('The door swings shut.')
   }
   stopTape() {
     this.pending?.abort()

@@ -2,7 +2,7 @@ import { landmarkAt } from '../world/sites'
 import type { Decorations } from '../engine/objects'
 import type { Plate } from '../engine/plate'
 import { type Engine } from '../engine/renderer'
-import { Atlas, cell, key, type Section } from '../world/atlas'
+import { Atlas, cell, key, makeSection, type Section } from '../world/atlas'
 import { SIZE, HALF } from '../world/room'
 import { Physics } from './physics'
 export class Stream {
@@ -15,6 +15,8 @@ export class Stream {
   lastZ = Infinity
   lastLevel = -1
   private generation = 0
+  stagedHall?: Plate
+  private fetchingHall = false
   private retries = new Map<string, { s: Section; at: number; attempt: number }>()
   blocked?: string
   waiting = 0
@@ -59,6 +61,10 @@ export class Stream {
     this.wanted.clear()
     this.pending.clear()
     for (const k of this.engine.plates.keys()) this.onUnload?.(k)
+    if (this.stagedHall) this.engine.release(this.stagedHall)
+    this.stagedHall = undefined
+    this.physics.entrance = undefined
+    this.fetchingHall = false
     this.engine.clear()
     this.physics.outside = undefined
   }
@@ -75,15 +81,64 @@ export class Stream {
     this.engine.use(section.key)
     this.engine.trimCache()
   }
-  async shop() {
+  async shop(intro = false) {
     this.reset()
     const now = this.generation
     this.physics.inStore = true
-    await this.engine.insert(this.atlas.store, () => now === this.generation)
+    let shop = this.atlas.store
+    if (intro) {
+      // These floors live in one scene. Only the empty cell behind the latched
+      // door will be reclaimed by the maze once the shop is fully occluded.
+      shop = makeSection(shop.room, 0, 1, 0, shop.seed)
+      const hall = this.atlas.at(0, 0)
+      this.physics.entrance = { shop, hall }
+    }
+    await this.engine.insert(shop, () => now === this.generation)
+    if (now !== this.generation) return
     this.engine.use('store')
   }
   async preload() {
-    await this.engine.template(this.atlas.at(0, 0))
+    if (this.stagedHall || this.fetchingHall || !this.physics.entrance) return
+    this.fetchingHall = true
+    const generation = this.generation
+    try {
+      const plate = await this.engine.prepare(
+        this.physics.entrance.hall,
+        () => generation === this.generation,
+      )
+      if (generation !== this.generation) {
+        if (plate) this.engine.release(plate)
+        return
+      }
+      this.stagedHall = plate
+    } finally {
+      if (generation === this.generation) this.fetchingHall = false
+    }
+  }
+  openDoor() {
+    const plate = this.stagedHall!
+    this.stagedHall = undefined
+    plate.panel!.visible = false
+    this.engine.attach(plate)
+    this.wanted.add(plate.place.key)
+    this.onLoad?.(plate.place as Section)
+    for (const [x, z] of [
+      [0, -1],
+      [1, 0],
+      [-1, 0],
+    ]) {
+      const s = this.atlas.at(x, z)
+      this.wanted.add(s.key)
+      void this.background(s)
+    }
+  }
+  latchDoor() {
+    const hall = this.physics.entrance!.hall
+    this.engine.plates.get(hall.key)!.panel!.visible = true
+    this.engine.use(hall.key)
+    this.engine.remove('store')
+    this.physics.inStore = false
+    this.physics.entrance = undefined
   }
   async enter(x = 0, z = 0) {
     this.reset()

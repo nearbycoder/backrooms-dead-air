@@ -82,13 +82,20 @@ export function rayBox(b: Obstacle, origin: V, dir: V, far: number, pad = 0) {
 }
 export class Physics {
   inStore = true
+  entrance?: { shop: Section; hall: Section }
   outside?: Section
   constructor(public atlas: Atlas) {}
   section(x: number, z: number) {
-    return this.outside ?? (this.inStore ? this.atlas.store : this.atlas.at(cell(x), cell(z)))
+    if (this.outside) return this.outside
+    if (this.inStore && this.entrance) return z >= 12 ? this.entrance.shop : this.entrance.hall
+    return this.inStore ? this.atlas.store : this.atlas.at(cell(x), cell(z))
   }
   around(x: number, z: number, pad: number) {
     if (this.outside) return [this.outside]
+    if (this.inStore && this.entrance) {
+      const { shop, hall } = this.entrance
+      return z - pad > 12 ? [shop] : z + pad < 12 ? [hall] : [shop, hall]
+    }
     if (this.inStore) return [this.atlas.store]
     const areas: Section[] = []
     for (let i = cell(x - pad); i <= cell(x + pad); i++)

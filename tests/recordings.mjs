@@ -30,17 +30,20 @@ try {
         g.controls.keys = new Set(keys)
         for (let i = 0; i < count; i++) {
           g.tick(1 / 60)
-          if (g.splitting > 0.58 && !g.loaded) break
         }
         g.controls.keys.clear()
         g.draw()
       }
       step(440, ['KeyW'])
     })
-    await p.waitForFunction(() => window.game.loaded)
+    await p.waitForFunction(() => !!window.game.stream.stagedHall)
     assert.equal(loads.length, 0)
     await p.evaluate(() => {
-      step(96)
+      game.action('use')
+      step(67)
+      step(92, ['KeyW'])
+      step(92)
+      if (!game.fallen) throw Error('Door should have latched')
       step(248, ['KeyW'])
       step(43, ['KeyA'])
       step(9)

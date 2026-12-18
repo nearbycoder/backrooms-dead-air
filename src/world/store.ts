@@ -8,8 +8,7 @@ const ink = paint(0x14262d),
   peach = paint(0xf06040),
   cream = paint(0xd8cdb2),
   melamine = timber(0xa17245)
-export const STORE_START = { x: 0.72, z: 6.25, yaw: 0.094, pitch: -0.035 }
-export const CROSSING = { x: 0, z: -7.14, w: 2.44 }
+export const STORE_START = { x: 0.72, z: 6.25, yaw: 0.043, pitch: -0.035 }
 function shelf(r: Room, x: number, z: number, w: number, heading: string, a = 0, tall = false) {
   const t = (dx: number, y: number, dz: number) => add([x, 0, z], rot([dx, y, dz], a))
   const H = tall ? 2.05 : 1.39,
@@ -152,19 +151,29 @@ export function videoStore() {
       r.box(4.55 * side, 2.47 - i * 0.056, -4.968, 6.9, 0.029, 0.045, i === 1 ? ink : peach)
     r.box(1.09 * side, 1.26, -5, 0.135, 2.54, 0.32, ink, 0, true, true)
     r.box(1.06 * side, 1.26, -4.83, 0.055, 2.55, 0.03, steelPipe)
-    r.wall(side * 1.17, -7.46, 0.15, 4.68, paint(0xb0aca1), 0, 2.59)
+    r.wall(side * 1.17, -8.56, 0.15, 6.88, paint(0xb0aca1), 0, 2.59)
+    r.box(1.073 * side, 0.078, -8.56, 0.049, 0.156, 6.88, ink)
+    r.box(0.926 * side, 1.134, -11.94, 0.502, 2.31, 0.135, paint(0xb0aca1))
+    r.box(0.724 * side, 1.17, -11.932, 0.126, 2.34, 0.183, ink)
+    r.box(0.688 * side, 1.126, -11.829, 0.048, 2.251, 0.027, steelPipe)
+    r.block(0.898 * side, -11.924, 0.47, 0.18, 0, 2.6)
+    for (let k = 0; k < 4; k++)
+      r.box(1.082 * side, 1.7 + k * 0.024, -10.85, 0.044, 0.013, 2.1, k === 0 ? teal : peach)
   }
   r.wall(0, -5.06, 2.2, 0.14, r.spec.wall, 0, h - 2.47, 2.47)
   r.box(0, 2.47, -5, 2.33, 0.113, 0.32, ink, 0, true, true)
   r.box(0, 2.86, -4.93, 1.94, 0.41, 0.099, ink, 0, false, true)
   r.sign('staff', 0, 2.86, -4.872, 1.87, 0.35, 0, 0.48)
-  r.ground(0, -7.46, 2.2, 4.92, stone, 0.001)
-  r.ground(0, -7.46, 2.2, 4.92, ink, 2.55, true)
-  r.wall(0, -9.85, 2.36, 0.16, paint(0x8d9579), 0, 2.6)
-  r.plane(0, 1.12, -9.755, 1.18, 2.24, timber(0x855c39))
-  r.box(0.48, 1.04, -9.71, 0.066, 0.19, 0.081, brass)
-  r.lamp(0, -8.5, 18, 0xffdf83, 2.48, Q)
-  r.sign('buzz', -0.03, 1.72, -9.74, 0.44, 0.21, 0, 0.08)
+  r.ground(0, -8.5, 2.2, 7, stone, 0.001)
+  r.ground(0, -8.5, 2.34, 7.05, ink, 2.55, true)
+  for (const side of [-1, 1]) r.box(1.084 * side, 2.513, -8.5, 0.042, 0.083, 7.018, ink)
+  r.box(0, 2.43, -11.949, 2.23, 0.329, 0.12, paint(0xb0aca1))
+  r.box(0, 2.301, -11.925, 1.55, 0.097, 0.194, ink)
+  r.box(0, 0.009, -11.936, 1.34, 0.018, 0.132, steelPipe)
+  r.lamp(0, -8.89, 10.8, 0xffe1b8, 2.48, Q, 1.37, 0.31)
+  r.box(1.067, 1.61, -10.63, 0.082, 0.189, 0.112, cream)
+  r.box(1.01, 1.628, -10.63, 0.041, 0.075, 0.03, ink)
+  r.tube([1.055, 1.631, -10.63], [1.055, 2.58, -10.63], 0.013, steelPipe)
   for (let i = 0; i < 4; i++) {
     r.model('carton', -0.77, i * 0.318, -6.37, 0.024 * i, 4 + i, [0.83, 0.81, 0.84])
   }

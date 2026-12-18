@@ -12,8 +12,9 @@ import { Player } from './player'
 import { Stream } from './stream'
 import { Sound } from './audio'
 import { $, type Preferences, stamp, saveSettings } from '../ui/config'
-import { clamp, smooth } from '../world/math'
-import { CROSSING } from '../world/store'
+import { clamp } from '../world/math'
+import { Stockroom } from './stockroom'
+import { SIZE } from '../world/room'
 import type { Section } from '../world/atlas'
 export type UIScreen = 'pause' | 'log' | 'lost' | 'won' | 'fullscreen'
 export class Session {
@@ -34,8 +35,7 @@ export class Session {
   saved = false
   nextSave = 0
   fallen = false
-  splitting = 0
-  loaded = false
+  stockroom = new Stockroom(this)
   gameOver = false
   archive = new Archive()
   studied = new Set<string>()
@@ -91,6 +91,16 @@ export class Session {
     })
     window.addEventListener('pagehide', () => saveRun(this))
     $('gamePause').onclick = () => this.action('pause')
+    this.engine.canvas.addEventListener('click', (event) => {
+      if (
+        event.button === 0 &&
+        this.controls.playing &&
+        !this.controls.touch &&
+        !this.fallen &&
+        this.stockroom.near
+      )
+        this.action('use')
+    })
     window.addEventListener('resize', () => {
       if (this.live) {
         this.engine.resize()
@@ -133,7 +143,6 @@ export class Session {
     this.hunt.reset()
     this.time =
       this.elapsed =
-      this.splitting =
       this.messageEnd =
       this.captionEnd =
       this.frames =
@@ -141,7 +150,8 @@ export class Session {
       this.lastMix =
       this.lastCounter =
         0
-    this.fallen = this.loaded = this.gameOver = this.paused = false
+    this.stockroom = new Stockroom(this)
+    this.fallen = this.gameOver = this.paused = false
     this.location = ''
     this.controls.touchRun = this.controls.touchDuck = false
     this.won = false
@@ -165,7 +175,10 @@ export class Session {
       await restore(this, save)
       $('tally').textContent = this.tapes.size + ' / 8'
       $('timer').textContent = stamp(this.time)
-    } else await this.stream.shop()
+    } else {
+      this.player.z += SIZE
+      await this.stream.shop(true)
+    }
     if (n !== this.epoch) return
     progress(0.77)
     this.player.apply(this.engine.camera, this.time, this.prefs)
@@ -179,7 +192,7 @@ export class Session {
     this.live = true
     $('hud').hidden = false
     this.message(
-      save ? 'Recording resumed  ·  ' + this.location : 'Walk through the STAFF ONLY doorway.',
+      save ? 'Recording resumed  ·  ' + this.location : 'Open the door beyond STAFF ONLY.',
       save ? 3.1 : 8,
     )
     this.resume()
@@ -263,13 +276,7 @@ export class Session {
       this.ui('fullscreen')
       return
     }
-    if (
-      this.splitting > 0 ||
-      this.crossings.trip ||
-      this.exploration.shifting ||
-      this.hunt.hunter?.mode === 'caught'
-    )
-      return
+    if (this.crossings.trip || this.exploration.shifting || this.hunt.hunter?.mode === 'caught') return
     if (a === 'torch') {
       this.player.torch = !this.player.torch
       this.sound.click()
@@ -286,6 +293,7 @@ export class Session {
     if (a === 'signal' || a === 'use' || a === 'chalk') this.interact(a)
   }
   interact(a: 'use' | 'signal' | 'chalk') {
+    if (a === 'use' && !this.fallen && this.stockroom.use()) return
     this.exploration.use(a)
   }
   onLift() {
@@ -297,68 +305,6 @@ export class Session {
     this.won = won
     this.pause(won ? 'won' : 'lost')
   }
-  cross() {
-    const n = this.epoch
-    this.splitting = 0.001
-    this.sound.fall()
-    this.messageEnd = 0
-    const pending = this.stream
-    const load = async () => {
-      await pending.enter(0, 8)
-      if (n !== this.epoch) return
-      this.player.reset(false)
-      this.loaded = this.fallen = true
-    }
-    this.finishCrossing = () => {
-      if (n === this.epoch)
-        void load().catch((e) => {
-          this.quit()
-          this.fail(e)
-        })
-    }
-  }
-  finishCrossing?: () => void
-  fall(dt: number) {
-    const t = (this.splitting += dt)
-    if (t < 0.58) {
-      this.fx.fade = smooth((t - 0.25) / 0.32)
-      this.fx.glitch = this.prefs.flashes ? 0.52 * smooth(t / 0.32) : 0.04
-      this.player.apply(
-        this.engine.camera,
-        this.time,
-        this.prefs,
-        -3.8 * t * t,
-        0.39 * smooth(t / 0.57) * this.prefs.bob,
-      )
-    } else if (!this.loaded) {
-      this.fx.fade = 1
-      if (this.finishCrossing) {
-        this.finishCrossing()
-        this.finishCrossing = undefined
-      }
-      this.splitting = 0.59
-    } else {
-      this.fx.glitch = this.prefs.flashes ? 0.29 * (1 - smooth((t - 0.74) / 0.5)) : 0
-      this.fx.fade = 1 - smooth((t - 0.73) / 0.59)
-      const f = smooth((t - 0.71) / 1.04)
-      this.player.apply(
-        this.engine.camera,
-        this.time,
-        this.prefs,
-        -0.76 * (1 - f),
-        -0.22 * (1 - f) * this.prefs.bob,
-      )
-      if (t > 1.79) {
-        this.splitting = 0
-        this.message(
-          this.controls.touch
-            ? 'Follow the static. Tap the hand to take a tape.'
-            : 'Follow the static. Press E to take a tape.',
-          6,
-        )
-      }
-    }
-  }
   private footfall = () => {
     const p = this.player,
       side = Math.floor(p.stride) % 2 ? 1 : -1
@@ -369,10 +315,6 @@ export class Session {
   }
   tick(dt: number) {
     this.time += dt
-    if (this.splitting > 0) {
-      this.fall(dt)
-      return
-    }
     if (this.hunt.hunter?.mode === 'caught') {
       this.hunt.tick(dt)
       return
@@ -392,10 +334,7 @@ export class Session {
     if (this.paused) return
     this.stream.blocked = undefined
     p.move(dt, input, this.world, this.footfall, this.stream.ready)
-    if (!this.fallen && p.z < CROSSING.z && Math.abs(p.x) < CROSSING.w / 2) {
-      this.cross()
-      return
-    }
+    if (!this.fallen) this.stockroom.tick(dt)
     if (this.fallen) {
       if (this.crossings.check(beforeX, beforeZ)) return
       this.stream.update(p.x, p.z)

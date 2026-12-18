@@ -39,6 +39,15 @@ try {
   await photo('shop')
   await touch('touchStart', [[90, 674]])
   await touch('touchMove', [[90, 585]])
+  await p.waitForFunction(
+    () => document.querySelector('#usePrompt').textContent.includes('Open door'),
+    null,
+    { timeout: 45000 },
+  )
+  await touch('touchEnd', [])
+  await tap('[data-pad=use]')
+  await touch('touchStart', [[90, 674]])
+  await touch('touchMove', [[90, 585]])
   await p.waitForFunction(() => document.querySelector('#message').textContent.includes('static'), null, {
     timeout: 48000,
   })

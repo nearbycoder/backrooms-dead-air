@@ -30,7 +30,18 @@ export function yellow(id: string) {
       r.wire([2.43 + s * 0.81, r.h + 0.02, 1.35], [2.27 + s * 1.1, r.h - 0.62, 0.95], 0.42, 0.009)
       r.box(2.4, r.h - 0.013, 1.2 + s * 0.59, 1.85, 0.034, 0.046, steelPipe)
     }
-    r.rim(3, 2.83)
+    r.rim(3, 2.83, r.spec.wall, -1, 11)
+    // The southern edge is the stockroom. The jamb straddles both floors.
+    for (const side of [-1, 1]) {
+      r.wall(6.333 * side, 11.874, 11.334, 0.248)
+      r.box(0.713 * side, 1.172, 11.789, 0.106, 2.344, 0.136, wood)
+      r.box(0.675 * side, 1.142, 11.733, 0.031, 2.285, 0.041, steelPipe)
+    }
+    r.wall(0, 11.874, 1.344, 0.248, r.spec.wall, 0, r.h - 2.27, 2.27)
+    r.box(0, 2.3, 11.789, 1.529, 0.092, 0.136, wood)
+    r.box(0, 0.009, 11.808, 1.348, 0.018, 0.136, steelPipe)
+    r.shade(0, 11.687, 1.12, 0.23, 0.5, 0.012)
+
     r.wall(-3.91, 5.13, 3.13, 1.94)
     r.wall(-4.05, 2.21, 0.44, 4.02)
     r.wall(-2.43, -0.49, 0.87, 0.84)
@@ -49,7 +60,7 @@ export function yellow(id: string) {
     r.wall(8.71, -7.14, 0.39, 5.44)
     r.wall(9.28, 4.34, 0.91, 1.09)
     r.wall(-3.05, 9.39, 0.46, 2.14)
-    r.wall(1.43, 9.96, 2.93, 0.45)
+    r.wall(2.63, 9.96, 2.93, 0.45)
     for (const [x, z, f] of [
       [0.01, 2.7, 32],
       [-0.65, -2.1, 19],

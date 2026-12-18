@@ -69,8 +69,7 @@ export type Save = ReturnType<typeof snapshot>
 
 export function saveRun(g: Session) {
   g.archive.flush()
-  if (!g.live || !g.fallen || g.gameOver || g.splitting || g.crossings.trip || g.exploration.shifting)
-    return false
+  if (!g.live || !g.fallen || g.gameOver || g.crossings.trip || g.exploration.shifting) return false
   if (g.hunt.hunter?.mode === 'caught') {
     forgetRun()
     return false
@@ -156,7 +155,7 @@ export async function restore(g: Session, s: Save) {
   if (s.outside) await g.crossings.restore(s.outside)
   else await g.stream.enter(p.x, p.z)
   if (epoch !== g.epoch) return
-  g.fallen = g.loaded = true
+  g.fallen = true
   if (s.enemy) {
     const target = s.enemy
     if (!g.engine.plates.has(where(target.x, target.z))) {

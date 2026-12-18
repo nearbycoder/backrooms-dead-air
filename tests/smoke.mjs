@@ -30,6 +30,12 @@ try {
   assert.match(storePrompt, /STAFF ONLY/i)
   await shot('shop')
   await p.keyboard.down('KeyW')
+  await p.waitForFunction(
+    () => document.querySelector('#usePrompt').textContent.includes('Open door'),
+    null,
+    { timeout: 45000 },
+  )
+  await p.keyboard.press('e')
   await p.waitForFunction(() => document.querySelector('#message').textContent.includes('static'), null, {
     timeout: 18000,
   })

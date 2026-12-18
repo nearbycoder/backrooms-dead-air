@@ -34,7 +34,7 @@ function portalMask(r: Room) {
 }
 const restrictions: Record<string, number> = {}
 const directory: Record<string, number[][]> = {}
-const signs = new Set<string>()
+const signs = new Set<string>(['buzz']) // Moving stockroom door
 for (const id of catalog) {
   const r = generate(id)
   if (!siteIndex.has(id) && !bathIDs.includes(id) && id !== 'store') {

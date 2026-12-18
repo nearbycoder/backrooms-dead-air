@@ -17,11 +17,19 @@ try {
   await p.waitForSelector('#hud:not([hidden])')
   assert.equal(failed, 2)
   await p.keyboard.down('w')
-  await p.waitForFunction(() => game.fallen && game.splitting === 0)
+  await p.waitForFunction(
+    () => document.querySelector('#usePrompt').textContent.includes('Open door'),
+    null,
+    { timeout: 45000 },
+  )
+  await p.keyboard.press('e')
+  await p.waitForFunction(() => game.fallen)
   await p.keyboard.up('w')
   await p.waitForTimeout(181)
   const saved = await p.evaluate(() => {
     game.hunt.next = 800
+    // Context loss is delivered asynchronously. Capture a stationary player.
+    game.player.vx = game.player.vz = 0
     const state = [game.seed, game.player.x, game.player.z, game.current.key]
     window.loss = game.engine.gl.getContext().getExtension('WEBGL_lose_context')
     window.loss.loseContext()

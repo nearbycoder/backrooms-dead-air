@@ -16,7 +16,7 @@ try {
     await g.stream.enter(0, 8)
     g.engine.quality(3)
     g.player.reset(false)
-    g.fallen = g.loaded = true
+    g.fallen = true
     Object.assign(window, {
       step: (count, keys = []) => {
         g.controls.keys = new Set(keys)

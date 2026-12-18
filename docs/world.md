@@ -37,6 +37,8 @@ The sketchbook in the tape log reconstructs the plans the player has found. The 
 
 ### Doors and movement
 
+The first door is a hinged panel between two rooms in the same scene. The store and the first hall meet at the same floor seam. The panel and its solid rotate about one hinge. The player can look back, stand in the jamb or return to the store. The closer yields if the player comes back during the swing. Once the door latches, the maze can reuse the space behind it. A three-section detour keeps the surrounding rooms connected. See [the opening](../src/game/stockroom.ts) and [the entrance test](../tests/stockroom.mjs).
+
 [The eight destinations](../src/world/outside/destinations.ts) are separate 72 m scenes. They include a filling station, a lighthouse, a winter railway stop, a farm, a rooftop transmitter, a ballpark, a woodland camp and a town square. Each has a photograph, a return opening and its own weather or ambience.
 
 Before a doorway can be placed, its frame, return landing and first stride are checked against the local solid geometry. During play, a second camera shows the destination from the transformed eye position. The crossing test intersects the segment traveled since the last update with the opening. This survives fast movement. The [crossing code](../src/game/crossings.ts) moves the player and takes ownership of the staged scene. Returning through the same door restores the local neighborhood.

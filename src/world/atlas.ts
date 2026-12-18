@@ -1,4 +1,5 @@
 import { identify } from './distribution'
+import { leaf } from './stockroom'
 export { identify, zoneAt, zones } from './distribution'
 import { doorAt, entry, type Passage } from './outside/destinations'
 import { thresholdWalls } from './gates'
@@ -18,6 +19,7 @@ export interface Section {
   links?: Room
   solids: Obstacle[]
   door?: Passage
+  panel?: Obstacle
   tapes: Spot[]
   reels: Spot[]
   phones: Spot[]
@@ -43,6 +45,8 @@ export function makeSection(
     transform = (p: Spot) => globalSpot(x, z, a, p)
   const links = worldSeed === undefined ? undefined : thresholdWalls(worldSeed, x, z, n, room)
   const solids = worldObstacles(room, links, x, z, a)
+  const panel = room.id === 'threshold' && x === 0 && z === 0 && n === 0 ? leaf() : undefined
+  if (panel) solids.push(panel)
   const door = room.spec.exterior
     ? entry(room.id)
     : worldSeed !== undefined
@@ -51,6 +55,7 @@ export function makeSection(
   return {
     key: room.spec.exterior ? room.id : room.id === 'store' ? storeKey : key(x, z),
     door,
+    panel,
     room,
     links,
     x,

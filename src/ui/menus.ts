@@ -168,7 +168,7 @@ export class Menus {
           ]
       html =
         heading('Field guide', 'How to play') +
-        '<p>Walk through the staff doorway at the back of the video store. Follow the static to a TV and pick up the tape beside it.</p>' +
+        '<p>Go through STAFF ONLY at the back of the video store. Open the door marked KEEP CLOSED. Follow the static to a TV and pick up the tape beside it.</p>' +
         '<p>Collect a tape from each of eight districts, then answer a payphone. You can wander for as long as you like.</p>' +
         '<p>The radio points straight at the signal. For help finding a way through the maze, turn on <b>Guide radio through passages</b> in Settings. The distance always measures a straight line.</p>' +
         '<p>Some doorways lead outside. Walk through one to explore, find a photograph and follow the signal back.</p>' +

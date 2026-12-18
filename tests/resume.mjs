@@ -13,7 +13,7 @@ try {
     cancelAnimationFrame(g.frameId)
     await g.stream.enter(0, 8)
     g.player.reset(false)
-    g.loaded = g.fallen = true
+    g.fallen = true
     g.action('signal')
     g.player.pitch = -1.39
     g.tick(1 / 60)

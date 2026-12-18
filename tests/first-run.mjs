@@ -13,25 +13,26 @@ try {
   await p.click('#play')
   await p.waitForSelector('#hud:not([hidden])', { timeout: 60000 })
   await p.keyboard.down('w')
+  await p.waitForFunction(
+    () => document.querySelector('#usePrompt').textContent.includes('Open door'),
+    null,
+    { timeout: 45000 },
+  )
+  await p.keyboard.press('e')
   await p.waitForFunction(() => document.querySelector('#message').textContent.includes('static'))
   await p.keyboard.press('r')
-  await p.waitForFunction(() => parseInt(document.querySelector('#range').textContent, 10) <= 4)
+  // Keep the post to our left. Turn toward the noise once we're past it.
+  const bearing = (threshold) => {
+    const m = new DOMMatrix(getComputedStyle(document.querySelector('#bearing')).transform)
+    return Math.atan2(m.b, m.a) * Math.sign(threshold) > Math.abs(threshold)
+  }
+  await p.waitForFunction(bearing, -0.94)
   await p.keyboard.up('w')
-  await p.keyboard.down('a')
-  await p.waitForFunction(
-    () => parseFloat(document.querySelector('#bearing').style.transform.slice(7)) > 0.35,
-  )
-  await p.keyboard.up('a')
+  await p.keyboard.down('ArrowLeft')
+  await p.waitForFunction(bearing, 0.013)
+  await p.keyboard.up('ArrowLeft')
   await p.keyboard.down('w')
-  await p.waitForFunction(() => parseInt(document.querySelector('#range').textContent, 10) <= 3)
-  await p.keyboard.up('w')
-  await p.keyboard.down('ArrowRight')
-  await p.waitForFunction(
-    () => parseFloat(document.querySelector('#bearing').style.transform.slice(7)) <= 0.06,
-  )
-  await p.keyboard.up('ArrowRight')
-  await p.keyboard.down('w')
-  await p.waitForFunction(() => !document.querySelector('#usePrompt').hidden, null, { timeout: 6000 })
+  await p.waitForFunction(() => !document.querySelector('#usePrompt').hidden, null, { timeout: 10000 })
   await p.keyboard.up('w')
   console.log('First tape', await p.innerText('#usePrompt'), await p.innerText('#timer'))
   await photo('find')

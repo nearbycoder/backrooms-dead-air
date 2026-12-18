@@ -6,7 +6,7 @@
 
 It’s October 14, 1998. You’re closing After Hours Video. Someone just returned a tape of the stockroom, filmed from inside the wall.
 
-Walk past the shelves and through the staff door. Follow the static to a television, take the tape beside it, and listen to the recording. There’s one tape in each of eight districts. When the phone rings, you can go home.
+Walk past the shelves and under the STAFF ONLY sign. At the end of the corridor, press **E**, click the door or tap the hand to open it. Walk through at your own pace. Follow the static to a television, take the tape beside it, and listen to the recording. There’s one tape in each of eight districts. When the phone rings, you can go home.
 
 ![Sun through the windows of the drained swimming hall, captured in the game](public/media/pool.webp)
 
