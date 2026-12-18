@@ -141,6 +141,12 @@ const menus=new Menus(prefs,()=>game,()=>{
   if(a==='abandon'){forgetRun();home();return}
   if(a==='play'||a==='retry'){void play();return}
   if(a==='fullscreen'){void fullscreen();return}
+  if(a==='seek'){
+    if(!game)return
+    game.exploration.tune(false,!game.exploration.beyond)
+    game.message(game.exploration.beyond?'Searching for another doorway.':'Tuned to the main signal.',2.4)
+    menus.hide();game.resume();return
+  }
   if(a==='tune'){
     if(!game)return
     if(game.fallen){game.exploration.tune(!game.exploration.bonus);game.message(game.exploration.bonus?'Tuned to master reels.':'Tuned to the main signal.',2.4)}

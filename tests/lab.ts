@@ -1,6 +1,7 @@
 import {sites,siteIndex,bathIDs,bathsAt} from '../src/world/sites'
 import {Decorations} from '../src/engine/objects'
 import {Engine,type RenderFX} from '../src/engine/renderer'
+import {buildDestination,builders} from '../src/world/outside/catalog'
 import {generate} from '../src/world/catalog'
 import {ARRIVAL} from '../src/world/threshold'
 import {STORE_START} from '../src/world/store'
@@ -17,7 +18,7 @@ async function view(id:string,x?:number,z?:number,yaw?:number,pitch?:number,h=1.
   if(g.active?.place.key!==id){
     for(const d of decor.splice(0))d.dispose()
     g.clear()
-    await g.insert({key:id,x:0,z:0,turn:0,seed:713,room:generate(id)})
+    await g.insert({key:id,x:0,z:0,turn:0,seed:713,room:builders[id]?buildDestination(id):generate(id)})
     if(siteIndex.has(id)){
       const n=siteIndex.get(id)!,center=sites[Math.floor(n/9)]
       const a=n%3,b=Math.floor((n%9)/3)
@@ -26,7 +27,7 @@ async function view(id:string,x?:number,z?:number,yaw?:number,pitch?:number,h=1.
         if(key===id)return
         await g.insert({key,x:i%3-a,z:Math.floor(i/3)-b,turn:0,seed:i*811,room:generate(key)})
       }))
-    }else if(id!=='store'&&!qs.has('solo')){
+    }else if(!builders[id]&&id!=='store'&&!qs.has('solo')){
       await Promise.all([[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1],[1,1]].map(([x,z],i)=>{
         const n=bathIDs.indexOf(id)
         const neighbor=n<0?undefined:bathsAt(x-(n===2?1:0),z-(n>1?n+1:n+2))

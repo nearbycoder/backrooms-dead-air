@@ -4,15 +4,16 @@ import {createHash} from 'node:crypto'
 import sharp from 'sharp'
 import {layout,PROBE_X,PROBE_Y,type Room} from '../../src/world/room'
 import {linear,mul,type V} from '../../src/world/math'
+import {builders,buildDestination} from '../../src/world/outside/catalog'
 import {catalog,generate} from '../../src/world/catalog'
 const dir='.work/bake'
 fs.mkdirSync(dir,{recursive:true})
 fs.mkdirSync('public/light',{recursive:true})
 const flags=['-std=c++20','-O3','-ffast-math','-march=native','-fopenmp']
-execFileSync(process.env.CXX||'c++',[...flags,'tools/bake/tracer.cpp','-o',dir+'/trace'],{stdio:'inherit'})
+execFileSync(process.env.CXX||'c++',[...flags,'tools/bake/tracer.cpp','-o',dir+'/trace-'+process.pid],{stdio:'inherit'})
 const spp=Number(process.env.SPP??768),bounces=Number(process.env.BOUNCES??5)
 const selected=process.argv.slice(2)
-const queue=selected.length?selected:catalog
+const queue=selected.length?selected:[...catalog,...Object.keys(builders)]
 const source=fs.readFileSync('tools/bake/tracer.cpp')
 const manifest='public/light/index.json'
 const times:Record<string,{samples:number,bounces:number,sha:string}>=fs.existsSync('public/light/index.json')?JSON.parse(fs.readFileSync('public/light/index.json','utf8')):{}
@@ -31,18 +32,22 @@ function exportScene(r:Room){
     for(const lamp of other.lamps)lights.push({...lamp,p:translated(lamp.p)})
   }
   const {sky,sun,daylight,glass}=r.spec
+  // A 72 m exterior uses the same 16x6x16 probe grid as an interior.
+  // Uniformly scaling all positions and area emitters preserves solid angles.
+  const scale=r.spec.exterior?1/3:1
+  const coord=(p:V)=>format(mul(p,scale))
   const data=[
-    [width,height,PROBE_X,PROBE_Y,r.h,format(sky??[.085,.078,.055]),format(sun??[0,1,0]),format(daylight??[0,0,0]),...(glass??[0,0,0,0]),opaque.length,lights.length].join(' '),
+    [width,height,PROBE_X,PROBE_Y,r.h*scale,format(sky??[.085,.078,.055]),format(sun??[0,1,0]),format(daylight??[0,0,0]),...(glass??[0,0,0,0]),opaque.length,lights.length].join(' '),
     ...opaque.map(f=>{
       const uv=atlas.get(f)
-      return [format(f.p),format(f.u),format(f.v),format(linear(f.m.color)),+f.trace,uv?.x??0,uv?.y??0,uv?.w??0,uv?.h??0].join(' ')
+      return [coord(f.p),coord(f.u),coord(f.v),format(linear(f.m.color)),+f.trace,uv?.x??0,uv?.y??0,uv?.w??0,uv?.h??0].join(' ')
     }),
-    ...lights.map(l=>[format(l.p),format(l.u),format(l.v),format(mul(linear(l.color),l.power))].join(' '))
+    ...lights.map(l=>[coord(l.p),coord(l.u),coord(l.v),format(mul(linear(l.color),l.power))].join(' '))
   ].join('\n')+'\n'
   return {data,width,height}
 }
 for(const id of queue){
-  const r=generate(id)
+  const r=Object.hasOwn(builders,id)?buildDestination(id):generate(id)
   const {data,width,height}=exportScene(r)
   const sha=createHash('sha256').update(data).update(source).digest('hex').slice(0,12)
   const old=times[id]
@@ -50,7 +55,7 @@ for(const id of queue){
   if(old?.sha===sha&&old.samples>=spp&&old.bounces>=bounces&&fs.existsSync(out)&&!process.env.FORCE)continue
   fs.writeFileSync(base+'.room',data)
   process.stdout.write(id+' ')
-  execFileSync(dir+'/trace',[base+'.room',base+'.rgba',String(spp),String(bounces)],{
+  execFileSync(dir+'/trace-'+process.pid,[base+'.room',base+'.rgba',String(spp),String(bounces)],{
     env:{...process.env,OMP_NUM_THREADS:process.env.OMP_NUM_THREADS??'20'},stdio:'inherit'
   })
   const buffer=fs.readFileSync(base+'.rgba')

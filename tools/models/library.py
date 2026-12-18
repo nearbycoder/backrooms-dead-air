@@ -642,7 +642,285 @@ def pram(k):
         for j in range(9):face([o,row[j],row[j+1]],finish)
         pipe((.107,h+.1,s*(w*.5-.01)),(.107,h+.1,s*(w*.5+.022)),.036,trim,10)
 
-kinds={'pram':pram,'chair':chair,'officechair':officechair,'sofa':seat,'bed':lambda k:seat(k,True),'bench':bench,'table':table,
+# The wilderness just outside the recorded spaces. Rocks use irregular strata.
+# The firs and crop plants have overlapping branch fans, with a denser crown
+# at the centre so the silhouettes hold up from above and from below.
+SHALE,NEEDLE,FROST,STRAW,SEDGE,HERB,PINE,ALGAE=range(49,57)
+def rock(k):
+    sides=R.randint(7,11)
+    tilt=span(-.17,.17)
+    ridge=span(.42,.87)
+    scale_x=span(.83,1.18)
+    scale_z=span(.75,1.08)
+    uv=[(i*2*pi/sides+span(-.07,.07),span(.84,1.13),span(-.086,.086)) for i in range(sides)]
+    rows=[]
+    for j,(y,width) in enumerate(((-.177,.98),(.23,1.0),(ridge,span(.73,.95)),(1,span(.27,.61)))):
+        row=[]
+        for a,q,lift in uv:
+            r=width*q*span(.89,1.12)
+            x=cos(a)*r*scale_x+tilt*y
+            z=sin(a)*r*scale_z+tilt*y*1.24
+            row.append(add((x,y+lift+tilt*z,z)))
+        if j:
+            for i in range(sides):
+                face([rows[-1][i-1],row[i-1],row[i],rows[-1][i]],SHALE)
+        rows.append(row)
+    face(rows[-1][::-1],SHALE)
+
+def conifer(k,snow=False):
+    h=span(5.02,7.15)
+    side=span(.13,.184)
+    start=span(.141,.341)
+    lean=span(-.15,.15)
+    pipe((0,0,0),(lean,h,0),h*.025,WALNUT,7,.021)
+    tiers=R.randint(7,10)
+    for i in range(tiers):
+        u=i/tiers
+        y=start+(1-start)*u
+        n=R.randint(6,9)
+        root=add((lean*y,h*(y+.145),0))
+        prev=[]
+        edge=[]
+        for j in range(n*2):
+            a=i*2.39+j*pi/n+span(-.074,.074)
+            width=h*side*(1.-u*.88)*span(.8,1.23)
+            radial=width*(.611 if j%2 else 1.041)
+            v=span(-.18,.123)*radial
+            x=cos(a)*radial
+            z=sin(a)*radial
+            upper=add((lean*y+x*.48,h*y+.521+v*.6,z*.48))
+            lower=add((lean*y+x,h*y+v+(.066 if j%2 else -.074),z))
+            prev.append(upper);edge.append(lower)
+        for j in range(n*2):
+            face([root,prev[j],prev[j-1]],FROST if snow else PINE)
+            face([prev[j-1],prev[j],edge[j],edge[j-1]], FROST if snow and R.random()>.33 else NEEDLE)
+            if j%2==0:
+                face([prev[j],edge[j],add((lean*y,h*y-.31,0))],PINE,True)
+def tuft(k):
+    n=R.randint(12,22)
+    for i in range(n):
+        a=2*pi*i/n+span(-.77,.77)
+        x=span(-.12,.12);z=span(-.12,.12)
+        height=span(.1,.49);w=span(.009,.037)
+        m=pick([STRAW,SEDGE,HERB,SEDGE])
+        with local(trans((x,0,z))@ry(a)@rz(span(-.54,.61))):
+            a,b=add((-w,-.01,0)),add((w,-.01,0))
+            c,d=add((-w*.74,height*.63,.033)),add((w*.72,height*.63,.033))
+            e=add((.016,height,span(.061,.192)))
+            face([a,b,d,c],m)
+            face([c,d,e],m)
+def maize(k):
+    height=span(1.45,2.33)
+    pipe((0,0,0),(0,height,0),.019,SEDGE,5,.008,False)
+    for i in range(8):
+        with local(trans((0,height*(.094+i*.109),0))@ry(i*3.256+span(-.14,.14))):
+            length=span(.34,.74)*(1-i*.056)
+            w=span(.033,.051)
+            root=add((0,0,0))
+            left=add((-w,.247,length*.277))
+            right=add((w,.261,length*.277))
+            fold=add((0,.31,length*.453))
+            peak=span(.25,.39)
+            a=add((-w*.811,peak,length*.819));b=add((w*.701,peak,length*.819))
+            tip=add((.036,peak-span(.05,.22),length))
+            m=pick([HERB,SEDGE,SEDGE])
+            face([root,right,fold,left],m)
+            face([left,fold,a],m);face([fold,right,b,a],m);face([a,b,tip],m)
+    for j in range(5):
+        a=j*2.399
+        face([add((-.012,height-.114,0)),add((.017,height-.114,.023)),add((.126*cos(a),height+span(.071,.24),.126*sin(a)))],STRAW)
+def suitcase(k):
+    w=span(.53,.79);h=span(.34,.48);depth=span(.16,.29)
+    skin=pick(FAB+WOODS)
+    strap=pick([LEATHER,WALNUT,BLACK])
+    box(0,h*.5+.011,0,w,h,depth,skin,.027)
+    box(0,h*.5+.011,0,w+.008,h+.011,.014,strap,.004)
+    for s in [-1,1]:
+        x=s*w*.314
+        box(x,h*.5+.012,0,.033,h+.013,depth+.008,strap,.007)
+        box(x,h*.78,.5*depth+.011,.056,.052,.01,BRASS,.003)
+        box(x,h*.78,.5*depth+.018,.033,.026,.009,strap)
+        for d in [-1,1]:
+            box(s*(w*.5-.024),.034,d*(depth*.5-.021),.055,.056,.057,strap,.009)
+            box(s*(w*.5-.024),h-.013,d*(depth*.5-.021),.055,.056,.057,strap,.009)
+        spindle(.087*s,h,0,.011,.073,BRASS)
+    pipe((-.088,h+.076,0),(.088,h+.076,0),.017,strap)
+    with local(trans((-.045,h*.42,depth*.5+.006))@rz(span(-.33,.22))):
+        box(0,0,0,.134,.089,.006,IVORY)
+        for i in range(3):box(0,.016-i*.018,.004,span(.052,.112),.004,.005,INK)
+def cycle(k):
+    paint=pick(PAINT)
+    r=span(.297,.357)
+    length=span(.912,1.165)
+    w=length*.5
+    axle=(-.095,r*.911,0)
+    seat=(-.256,span(.77,.945),0)
+    head=(w-.132,span(.72,.838),0)
+    for x in [-w,w]:
+        with local(trans((x,r,0))@rx(pi*.5)):
+            ring(0,0,0,r,.026,RUBBER,20,5)
+            ring(0,0,0,r-.028,.011,CHROME,20,4)
+            for j in range(10):
+                a=j*pi/5
+                pipe((0,0,0),((r-.028)*cos(a),0,(r-.028)*sin(a)),.0029,STEEL,3,caps=False)
+        pipe((x,r,-.082),(x,r,.082),.021,STEEL,7)
+    for s in [-1,1]:
+        pipe((-w,r,s*.076),seat,.011,paint)
+        pipe((-w,r,s*.076),axle,.013,paint)
+        pipe((w,r,s*.069),head,.015,paint)
+        pipe((head[0]-.094,1,s*.151),(head[0]-.094,1,s*.273),.018,RUBBER)
+        pipe(axle,(-.095+.139*s,r*.91,s*.103),.012,STEEL)
+        box(-.095+.139*s,r*.91,s*.141,.067,.033,.109,RUBBER,.011)
+    pipe(axle,seat,.016,paint)
+    pipe(axle,head,.022,paint)
+    pipe((seat[0]+.027,seat[1]-span(.144,.351),0),head,.017,paint)
+    pipe(head,(head[0]-.081,1,0),.015,CHROME)
+    pipe((head[0]-.094,1,-.212),(head[0]-.094,1,.212),.013,CHROME)
+    oval(*seat,.121,.048,.083,LEATHER,9,4,.73)
+    pipe((-.095,r*.911,-.061),(-.095,r*.911,-.045),.091,STEEL,14)
+    cable([(-w,r+.033,-.065),(-.095,r*.911+.081,-.065),(-.095,r*.911-.081,-.065),(-w,r-.031,-.065)],.008,INK,4)
+def skiff(k):
+    length=span(3.533,4.672)
+    w=span(.854,1.176)
+    bands=11
+    hull=pick([TINT,IVORY,WHITE,BLUE,RED])
+    for side in [-1,1]:
+        prev=[]
+        for i in range(bands+1):
+            u=i/bands
+            z=(u-.5)*length
+            q=sin(pi*(.154+u*.846))**.63
+            r=q*w
+            base=(u-.44)**2
+            row=[add((x*r*side,y+base*lift,z)) for x,y,lift in [(0,0,.52),(.75,.151,.58),(.926,.41,.72),(1,.553,.735),(1,.61,.77),(.86,.58,.77),(.53,.201,.7),(0,.121,.66)]]
+            if prev:
+                for j,m in enumerate([INK,hull,hull,RED,OAK,WOOD,PLY]):
+                    face([prev[j],row[j],row[j+1],prev[j+1]],m,True)
+            if i==0:face(row,hull)
+            if i in (2,5,8) and side==1:box(0,.427+base*.77,z,1.61*r,.062,.26,OAK,.014)
+            prev=row
+    for side in [-1,1]:
+        with local(trans((.51*w*side,.633,0))@ry(side*.101)):
+            pipe((0,0,-length*.31),(0,0,length*.221),.022,OAK)
+            box(0,0,length*.27,.143,.046,.466,OAK,.017)
+
+CRAG,SANDSTONE=57,58
+def peak(k,mesa=False):
+    # A bent ridgeline with radial spurs, narrow gulleys and a broken summit.
+    # Mesa profiles trade the peak for inset shelves around a resistant cap.
+    rings=[(-.14,1.11),(0,.96),(.24,.702),(.43,.558),(.482,.565),(.534,.523),(.861,.449),(.883,.511),(.981,.49),(1,.29)] if mesa else [(-.167,1.255),(.013,1),(.134,.932),(.322,.728),(.442,.641),(.583,.521),(.684,.368),(.856,.215),(.911,.165),(.976,.079)]
+    turns=R.randint(21,31)
+    bend=span(-.29,.29)
+    warp=span(-.193,.193)
+    shape=[]
+    phase=span(.1,4.)
+    for j in range(turns):
+        u=2*pi*j/turns
+        side=.14*sin(3*u+phase)+.106*cos(5*u)+span(-.213,.214)+.12*sin(9*u+.65)
+        shape.append((u+span(-.052,.052),side,span(-1.,1.)))
+    prev=[]
+    for i,(y,w) in enumerate(rings):
+        row=[]
+        for j,(a,p,lift) in enumerate(shape):
+            r=w*(1+p+span(-.052,.052))
+            phi=a+y*warp+span(-.018,.018)
+            h=y+lift*(.013 if mesa else .06)+span(-.012,.012)
+            x=r*cos(phi)+bend*y
+            z=r*sin(phi)*.84+warp*y
+            row.append(add((x,h,z)))
+        if i:
+            for j in range(turns):
+                face([prev[j-1],row[j-1],row[j],prev[j]],SANDSTONE if mesa else CRAG,True)
+        prev=row
+    tip=add((bend,1 if mesa else 1.076,warp))
+    for j in range(turns):face([prev[j-1],tip,prev[j]],SANDSTONE if mesa else CRAG,True)
+def firtop(k):
+    # Distant stands share a minimal opaque silhouette with split branch tips.
+    h=span(5.12,7.621)
+    pipe((0,0,0),(0,h*.863,0),.127,WALNUT,4,.046,False)
+    for j in range(5):
+        start=.112+j*.163
+        n=12
+        tip=add((.014,h*min(1.03,start+.386),.041))
+        row=[]
+        for i in range(n):
+            a=2*pi*i/n+j*2.393
+            dist=h*(1-.151*j)*(.211 if i%2 else .139)*span(.761,1.174)
+            row.append(add((cos(a)*dist,h*(start+span(-.052,.058)),sin(a)*dist)))
+        for i in range(n):face([row[i-1],tip,row[i]],TINT,True)
+
+HAY=59
+def hay(k):
+    r=span(.621,.869)
+    w=span(1.11,1.473)
+    with local(rx(pi*.5)):
+        spindle(0,-w*.5,0,r,w,HAY,18)
+        for d in [-1,1]:
+            ring(0,.348*w*d,0,r,.014,WALNUT,20,4)
+            for j in range(2):
+                spindle(0,d*(w*.5+.006+j*.008),0,r*(.81-j*.473),.011,HAY,16)
+        for i in range(18):
+            a=i*pi/9
+            p=add((r*cos(a),span(-.351,.351)*w,r*sin(a)))
+            b=add((r*1.161*cos(a+.08),span(-.22,.21)*w,r*1.16*sin(a+.08)))
+            c=add((r*cos(a+.02),span(-.36,.36)*w,r*sin(a+.02)))
+            face([p,b,c],HAY)
+def tractor(k):
+    accent=pick([RED,RED,TEAL,GREEN,AMBER,EMERALD,BLUE])
+    body=span(.875,1.02)
+    track=span(1.461,1.823)
+    l=span(2.736,3.19)
+    for s in [-1,1]:
+        r=span(.65,.666)
+        for back in (True,False):
+            z=(-.331 if back else .373)*l
+            rad=r if back else .443
+            width=.354 if back else .224
+            x=s*track*.5
+            with local(trans((x,rad,z))@rz(pi*.5)):
+                ring(0,0,0,rad-width*.44,width*.44,RUBBER,24,8)
+                spindle(0,-width*.455,0,rad-width*.7,width*.91,STEEL,18)
+                spindle(0,-width*.476,0,rad*.527,width*.952,accent,16)
+                spindle(0,-width*.515,0,rad*.231,width*1.03,STEEL,12)
+                for i in range(16):
+                    a=i*pi/8
+                    with local(ry(a)@trans((0,0,rad-.008))@rz(.371 if i%2 else -.376)):
+                        box(0,0,0,.073,width*.948,.071,BLACK)
+                if back:
+                    for j in range(8):
+                        spindle(.195*cos(j*pi/4),-s*width*.546,.195*sin(j*pi/4),.019,.034,CHROME,5)
+        box(s*.571,1.096,-l*.31,.076,.797,1.354,accent)
+        box(s*.778,1.497,-l*.312,.472,.091,1.472,accent,.032)
+        box(s*.851,1.532,-l*.535,.136,.122,.146,STOP)
+        pipe((s*.468,.543,-l*.176),(s*.531,2.454,-l*.498),.037,BLACK)
+        pipe((s*.465,1.202,.056),(s*.531,2.447,-l*.086),.037,BLACK)
+        for j in range(3):box(s*(.54+j*.111),.746-j*.182,-.163,.25,.045,.347,STEEL)
+    box(0,.638,.041,body,.374,l,INK,.061)
+    box(0,1.012,l*.248,body,.713,l*.631,accent,.084)
+    box(0,.967,l*.563,.761,.557,.05,INK)
+    for i in range(9):box(0,.756+i*.051,l*.577,.69,.014,.038,STEEL)
+    box(0,.487,l*.584,1.042,.237,.21,STEEL,.032)
+    for s in [-1,1]:
+        pipe((s*.311,1.299,l*.538),(s*.311,1.299,l*.592),.096,CHROME,10)
+        pipe((s*.311,1.299,l*.589),(s*.311,1.299,l*.596),.083,TUBE,10)
+        box(s*body*.5,1.213,.766,.037,.097,1.42,IVORY)
+        for i in range(7):box(s*(body*.5+.011),.979,l*.386+i*.061,.031,.223,.031,BLACK)
+    box(0,2.471,-l*.294,1.449,.166,l*.613,accent,.067)
+    box(0,2.538,-l*.291,1.363,.104,l*.519,IVORY,.046)
+    spindle(.424,2.562,-.87,.081,.127,ORANGE,10)
+    box(0,1.041,-.929,.641,.173,.597,LEATHER,.056)
+    box(0,1.319,-1.152,.653,.718,.152,LEATHER,.056)
+    pipe((0,.651,-.083),(0,1.282,-.447),.03,STEEL)
+    with local(trans((0,1.292,-.447))@rx(-.496)):
+        ring(0,0,0,.217,.021,RUBBER,16,5)
+        box(0,0,0,.416,.027,.064,BLACK)
+    spindle(.242,1.357,.679,.053,1.188,INK)
+    spindle(.242,1.611,.679,.083,.693,BLACK)
+    pipe((.242,2.54,.679),(.242,2.649,.821),.054,STEEL)
+    spindle(-.295,1.312,.947,.064,.49,INK)
+    spindle(-.295,1.761,.947,.108,.075,RUBBER)
+
+kinds={'tractor':tractor,'hay':hay,'peak':peak,'mesa':lambda k:peak(k,True),'firline':firtop,'rock':rock,'pine':conifer,'spruce':lambda k:conifer(k,True),'tuft':tuft,'maize':maize,'case':suitcase,'cycle':cycle,'skiff':skiff,'pram':pram,'chair':chair,'officechair':officechair,'sofa':seat,'bed':lambda k:seat(k,True),'bench':bench,'table':table,
        'desk':lambda k:table(k,True),'shelf':shelf,'bookcase':lambda k:shelf(k,True),'carton':carton,'stool':stool,
        'crt':crt,'vcr':vcr,'register':register,'phone':phone,'mug':mug,'clock':clock,'lamp':lamp,'plant':plant,
        'bin':binprop,'vendor':vendor,'fan':fan,'rack':rack,'barrel':barrel,'boiler':lambda k:barrel(k,True),
@@ -691,16 +969,30 @@ def pack(kind,k):
     return data,len(triangles)//3
 report={}
 if (dest/'library.json').exists():report=json.loads((dest/'library.json').read_text())
+# Small props travel in one pack. Large or rare props are paged, so a
+# single tractor on the farm doesn't cost a download of 64 tractors.
+pages=json.loads((root/'src/engine/mesh-pages.json').read_text())
 for kind in args or kinds.keys():
-    data=bytearray(b'DA01')
+    size=pages.get(kind,64)
+    assert size>0 and 64%size==0
+    data=[]
     records=[]
     for k in range(64):
         b,nt=pack(kind,k)
-        records.append((hashlib.sha256(b).hexdigest(),nt));data.extend(b)
+        records.append((hashlib.sha256(b).hexdigest(),nt));data.append(b)
     assert len(set(a for a,n in records))==64,kind
-    path=dest/(kind+'.mesh.gz')
-    path.write_bytes(gzip.compress(bytes(data),compresslevel=8,mtime=0))
-    report[kind]={'count':64,'triangles':sum(n for h,n in records),'bytes':path.stat().st_size}
+    total=0
+    current=set()
+    for i in range(0,64,size):
+        name=kind if size==64 else f'{kind}.{i//size}'
+        path=dest/(name+'.mesh.gz')
+        batch=b'DA01'+b''.join(data[i:i+size])
+        path.write_bytes(gzip.compress(batch,compresslevel=8,mtime=0))
+        total+=path.stat().st_size
+        current.add(path)
+    for old in dest.glob(kind+'.*.gz'):
+        if old not in current: old.unlink()
+    report[kind]={'count':64,'triangles':sum(n for h,n in records),'bytes':total}
     print(kind,report[kind],flush=True)
 if os.environ.get('BLEND_SAMPLE')=='1':
     bpy.ops.wm.save_as_mainfile(filepath=str(root/'.work/props.blend'))

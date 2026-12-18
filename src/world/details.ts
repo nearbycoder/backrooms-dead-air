@@ -68,6 +68,8 @@ export function chairStack(r:Room,x:number,z:number,amount=14,high=r.h){
   r.perches.push(place(x+.72,z,high*.66))
 }
 export const dims:Record<string,[number,number,number]>={
+  tractor:[1.793,1.681,3.343],
+  case:[.62,.476,.236],cycle:[1.693,1.06,.39],skiff:[1.723,.715,3.816],
   chair:[.48,.89,.49],officechair:[.61,1.04,.61],carton:[.54,.39,.45],file:[.53,1.43,.62],locker:[.56,1.94,.54],
   sofa:[1.88,.91,.84],desk:[1.49,.77,.76],table:[1.22,.74,.84],bed:[1.84,1.16,2.12],shelf:[1.71,1.96,.67],bookcase:[1.2,1.88,.44],
   lamp:[.46,1.69,.46],plant:[.47,1.25,.47],bench:[1.91,.84,.55],vendor:[.94,1.93,.89],rack:[.71,1.41,.71],bin:[.4,.63,.4],

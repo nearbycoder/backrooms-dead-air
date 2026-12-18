@@ -5,6 +5,7 @@ in vec4 response;
 uniform sampler2D uBake;
 uniform float uTime;
 uniform float uHeight;
+uniform float uRadius;
 uniform float uBounce;
 uniform mat4 uWorldRoom;
 uniform bool uMobileProp;
@@ -28,7 +29,9 @@ vec3 lightSlice(ivec3 p,ivec3 t,vec3 f,int y,int start) {
                mix(pointLight(p.x,y,t.z,start),pointLight(t.x,y,t.z,start),f.x),f.z);
 }
 vec3 trilinearLight(vec3 at,int start){
-    vec3 f=clamp(vec3((at.x+12.)/1.5-.5,5.*(at.y-.18)/(min(9.,uHeight)-.36),(at.z+12.)/1.5-.5),
+    float scale=12./uRadius;
+    at*=scale;
+    vec3 f=clamp(vec3((at.x+12.)/1.5-.5,5.*(at.y-.18)/(min(9.,uHeight*scale)-.36),(at.z+12.)/1.5-.5),
                  vec3(0),vec3(15,5,15));
     ivec3 p=ivec3(f), t=min(p+1,ivec3(15,5,15));f=fract(f);
     return mix(lightSlice(p,t,f,p.y,start),lightSlice(p,t,f,t.y,start),f.y);
@@ -41,6 +44,10 @@ void main(){
         vertex.xz=mat2(cos(theta),sin(theta),-sin(theta),cos(theta))*position.xz;
         vertex.y+=.438*r;
         vertex.xz+=.116*r;
+    }
+    if(response.x==25.||response.x==29.){
+        float gust=sin(position.z*.744+position.x*.81-uTime*2.134);
+        vertex.xz+=vec2(.044,.028)*gust*gust*max(0.,min(position.y,2.6));
     }
     if(response.x==18.)vertex.x+=.029*sin(uTime*1.723+position.y*.781+position.z*1.53);
     vec4 world=modelMatrix*vec4(vertex,1.);

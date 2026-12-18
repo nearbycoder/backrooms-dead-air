@@ -1,3 +1,4 @@
+import pages from './mesh-pages.json'
 import {cloth,material,steel,leather,paint,timber,light,tarnish,STYLE,type Finish} from '../world/surfaces'
 import {type V} from '../world/math'
 export const finishes:Finish[]=[
@@ -8,10 +9,16 @@ export const finishes:Finish[]=[
   material(0xad865b,'fiber',1,.9,.4),cloth(0xe4decb),paint(0xe6debc),steel(0x426073,.13),light(0x99cedb,1.18,STYLE.screen),
   light(0x85f7b8,1.83,0),light(0xffdfac,2.48,0),light(0xff4420,2.85,0),tarnish,paint(0x687956),paint(0x4d504a),
   cloth(0xc9be9e),paint(0x78aeb8),paint(0xd55620),paint(0xd4b986),paint(0x247454),paint(0x4b4c4a),light(0xe2fbff,3,0),
-  ...[0x506438,0x40552f,0x718149,0x354629].map(c=>material(c,'peel',.68,.974,.532,STYLE.leaf))
+  ...[0x506438,0x40552f,0x718149,0x354629].map(c=>material(c,'peel',.68,.974,.532,STYLE.leaf)),
+  material(0x727478,'grit',2.416,.83,.651),material(0x244033,'peel',.71,.94,.494,STYLE.leaf),
+  material(0xdbe3e6,'cement',1.796,.82,.877),material(0xc4a55c,'grit',.338,.81,.45,STYLE.blade),
+  material(0x798238,'peel',.581,.82,.451,STYLE.blade),material(0x425d2a,'grit',.451,.91,.264,STYLE.blade),
+  material(0x264336,'wall',1.74,.854,.42),material(0x284e3a,'grit',1.32,.855,.32),
+  material(0x617184,'grit',9.8,.83,.76,STYLE.crag),material(0xb56f41,'grit',7.32,.87,.57,STYLE.sandstone),
+  material(0xcba856,'fiber',.581,.91,.727)
 ]
 export type PackedMesh={n:number,ic:number,v:number,i:number,data:DataView}
-export function decode(data:DataView):PackedMesh[]{
+export function decode(data:DataView,expected=64):PackedMesh[]{
   if(data.getUint32(0)!==0x44413031)throw new Error('Invalid prop file')
   let offset=4
   const variants:PackedMesh[]=[]
@@ -21,26 +28,33 @@ export function decode(data:DataView):PackedMesh[]{
     variants.push({n,ic,v,i,data})
     offset=i+ic*2
   }
-  if(offset!==data.byteLength||variants.length!==64)throw new Error('Damaged prop library')
+  if(offset!==data.byteLength||variants.length!==expected)throw new Error('Damaged prop library')
   return variants
 }
 export const root=import.meta.env?.BASE_URL||'./'
 const loaded=new Map<string,Promise<PackedMesh[]>>()
-export function loadModels(kind:string,base=root){
-  let pending=loaded.get(kind)
+export function packFor(kind:string,variant:number){
+  const size=(pages as Record<string,number>)[kind]??64
+  const name=size===64?kind:kind+'.'+Math.floor(variant/size)
+  return {file:name+'.mesh.gz',size,index:variant%size}
+}
+export async function loadModel(kind:string,variant:number,base=root){
+  const {file,size,index}=packFor(kind,variant)
+  const url=base+'geometry/'+file
+  let pending=loaded.get(url)
   if(!pending){
-    pending=fetch(base+'geometry/'+kind+'.mesh.gz').then(async response=>{
-      if(!response.ok)throw new Error('Cannot load '+kind)
+    pending=fetch(url).then(async response=>{
+      if(!response.ok)throw new Error('Cannot load '+file)
       let bytes=await response.arrayBuffer()
       if(new Uint8Array(bytes)[0]===31){
         const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
         bytes=await new Response(stream).arrayBuffer()
       }
-      return decode(new DataView(bytes))
-    }).catch(err=>{loaded.delete(kind);throw err})
-    loaded.set(kind,pending)
+      return decode(new DataView(bytes),size)
+    }).catch(err=>{loaded.delete(url);throw err})
+    loaded.set(url,pending)
   }
-  return pending
+  return (await pending)[index]
 }
 export function decodeNormal(data:DataView,offset:number):V{
   let x=data.getInt8(offset)/127,y=data.getInt8(offset+1)/127

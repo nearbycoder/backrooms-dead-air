@@ -2,8 +2,8 @@ import {add,cross,hash,len,mul,random,rot,sub,textSeed,unit,X,Y,Z,Q,type V,type 
 import {dark,light,material,paint,steel,STYLE,trim,type Finish} from './surfaces'
 export const SIZE=24, HALF=SIZE/2
 export type Zone='store'|'yellow'|'garage'|'pipes'|'office'|'hotel'|'pool'|'arcade'|'night'
-export type Profile={zone:Zone, name:string, h:number, floor:Finish, wall:Finish, top:Finish, base?:Finish|null, tint:number, fog:number, sun?:V, daylight?:V, sky?:V, water?:number, depth?:number, dry?:boolean, glass?:[number,number,number,number], reverb?:number}
-export interface Rect {p:V, u:V, v:V, m:Finish, map:boolean, trace:boolean, density:number, atlas?:P, sign?:string, back?:boolean,slope?:number,sky?:boolean}
+export type Profile={zone:Zone, name:string, h:number, floor:Finish, wall:Finish, top:Finish, base?:Finish|null, tint:number, fog:number, sun?:V, daylight?:V, sky?:V, water?:number, exterior?:string, depth?:number, dry?:boolean, glass?:[number,number,number,number], reverb?:number}
+export interface Rect {p:V, u:V, v:V, m:Finish, map:boolean, trace:boolean, density:number, atlas?:P, sign?:string, back?:boolean,slope?:number,taper?:number,sky?:boolean}
 export interface Obstacle {x:number,z:number,sx:number,sz:number,bottom:number,top:number,a:number,c:number,s:number,step:boolean}
 export interface Model {kind:string,variant:number,p:V,yaw:number,pitch:number,roll:number,scale:V,tint?:number}
 export interface Spot {x:number,z:number,y:number,a:number}
@@ -22,6 +22,7 @@ export class Room {
   shadows:{x:number,z:number,y:number,rx:number,rz:number,opacity:number,a:number}[]=[]
   debris:{x:number,z:number,r:number,n:number,kind:number,y:number}[]=[]
   landmark?:number
+  postcard?:Spot
   context:{id:string,x:number,z:number}[]=[]
   worn=false
   reels:Spot[]=[]

@@ -59,9 +59,11 @@ export function rayBox(b:Obstacle,origin:V,dir:V,far:number,pad=0){
 }
 export class Physics {
   inStore=true
+  outside?:Section
   constructor(public atlas:Atlas){}
-  section(x:number,z:number){return this.inStore?this.atlas.store:this.atlas.at(cell(x),cell(z))}
+  section(x:number,z:number){return this.outside??(this.inStore?this.atlas.store:this.atlas.at(cell(x),cell(z)))}
   around(x:number,z:number,pad:number){
+    if(this.outside)return [this.outside]
     if(this.inStore)return [this.atlas.store]
     const areas:Section[]=[]
     for(let i=cell(x-pad);i<=cell(x+pad);i++)
@@ -97,6 +99,9 @@ export class Physics {
     const count=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.115))
     for(let j=0;j<count;j++){
       body.x+=dx/count;body.z+=dz/count
+      if(this.outside){
+        body.x=clamp(body.x,-34.8,34.8);body.z=clamp(body.z,-34.8,34.8)
+      }
       const areas=this.around(body.x,body.z,r+.09)
       let floor=this.floor(body.x,body.z,body.y,r)
       for(let i=0;i<3;i++){

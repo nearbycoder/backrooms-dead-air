@@ -1,3 +1,5 @@
+import {frame} from './outside/frame'
+import {doorAt,faces} from './outside/destinations'
 import {landmarkAt,bathsAt} from './sites'
 import {hash,random,turn,Q} from './math'
 import {Room,SIZE} from './room'
@@ -19,12 +21,17 @@ export function passages(seed:number,x:number,z:number,nx:number,nz:number){
   const mandatory=px===nx&&pz===nz||qx===x&&qz===z
   const h=hash(seed,Math.min(x,nx),Math.min(z,nz),x===nx?12:31)
   if(!mandatory&&h%100>52)return 0
-  return [1,2,4,3,5,6,7,2,1,4][(h>>>8)%10]
+  const mask=[1,2,4,3,5,6,7,2,1,4][(h>>>8)%10]
+  if(z===0&&nz===0&&Math.min(x,nx)===0&&Math.max(x,nx)===1)return mask|2
+  // Reserve the centre lane on both sides. A mandatory connection is moved
+  // to one of the side lanes, so the spanning tree can never be severed.
+  if(faces(doorAt(seed,x,z),nx,nz)||faces(doorAt(seed,nx,nz),x,z))return (mask&5)||(h&1?1:4)
+  return mask
 }
 export function thresholdWalls(seed:number,x:number,z:number,rotation:number,source:Room){
   const r=new Room('links',source.spec)
   if(!source.ports.length)return r
-  const zone=r.spec.zone
+  const zone=r.spec.zone,door=doorAt(seed,x,z)
   const industry=zone==='garage'||zone==='pipes'||zone==='arcade'
   let j=0
   for(const port of source.ports){
@@ -46,7 +53,10 @@ export function thresholdWalls(seed:number,x:number,z:number,rotation:number,sou
     }
     if((mask&(1<<lane))===0){
       wall(0,w)
-      if(industry&&rng()<.31){
+      if(lane===1&&faces(door,x+dx,z+dz)){
+        const [fx,,fz]=position(0,0,.478)
+        frame(r,{x:fx,z:fz,a,y:0})
+      }else if(industry&&rng()<.31){
         const m=steel(0x605d55,.52)
         r.box(...position(0,1.158,.156),w-.39,2.313,.054,m,a)
         for(let i=0;i<19;i++)r.box(...position(0,.056+i*.12,.195),w-.421,.019,.037,steel(0x8d8f87,.39),a)

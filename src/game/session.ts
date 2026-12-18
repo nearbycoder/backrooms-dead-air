@@ -1,4 +1,5 @@
 import {restore,forgetRun,saveRun,type Save} from './save'
+import {Crossings} from './crossings'
 import {Hunt} from './hunt'
 import {Exploration} from './exploration'
 import {Engine,type RenderFX} from '../engine/renderer'
@@ -15,6 +16,7 @@ export type UIScreen='pause'|'log'|'lost'|'won'|'fullscreen'
 export class Session {
   exploration=new Exploration(this)
   hunt=new Hunt(this)
+  crossings=new Crossings(this)
   won=false
   engine:Engine
   stream:Stream
@@ -140,7 +142,7 @@ export class Session {
     this.live=this.paused=false
     cancelAnimationFrame(this.frameId)
     this.controls.stop();this.sound.setMode('silence')
-    this.hunt.end();this.exploration.clear();this.stream.reset();$('hud').hidden=true
+    this.crossings.clear();this.hunt.end();this.exploration.clear();this.stream.reset();$('hud').hidden=true
   }
   message(text:string,duration=4){
     this.messageEnd=this.time+duration
@@ -155,7 +157,7 @@ export class Session {
     if(this.exploration.ending&&a==='use'&&this.exploration.ending.time>1){this.finish(true);return}
     if(a==='pause'||a==='log'){this.pause(a);return}
     if(a==='fullscreen'){this.ui('fullscreen');return}
-    if(this.splitting>0||this.exploration.shifting||this.hunt.hunter?.mode==='caught')return
+    if(this.splitting>0||this.crossings.trip||this.exploration.shifting||this.hunt.hunter?.mode==='caught')return
     if(a==='torch'){
       this.player.torch=!this.player.torch;this.sound.click()
       document.querySelector('[data-pad=torch]')?.classList.toggle('active',this.player.torch)
@@ -212,6 +214,7 @@ export class Session {
     this.time+=dt
     if(this.splitting>0){this.fall(dt);return}
     if(this.hunt.hunter?.mode==='caught'){this.hunt.tick(dt);return}
+    if(this.crossings.trip){this.crossings.transit(dt);return}
     if(this.exploration.shifting){this.exploration.transit(dt);return}
     const p=this.player
     const beforeX=p.x,beforeZ=p.z
@@ -222,7 +225,8 @@ export class Session {
       this.cross();return
     }
     if(this.fallen){
-      if(!this.engine.plates.has(where(p.x,p.z))){p.x=beforeX;p.z=beforeZ}
+      if(!this.world.outside&&!this.engine.plates.has(where(p.x,p.z))){p.x=beforeX;p.z=beforeZ}
+      if(this.crossings.check(beforeX,beforeZ))return
       this.stream.update(p.x,p.z)
       this.elapsed+=dt
       this.studied.add(this.current.key)
@@ -255,7 +259,7 @@ export class Session {
     this.pips=Math.max(0,this.pips-dt)
     this.fx.glitch=this.prefs.flashes?this.pips*.336:0
     if(this.fallen){
-      this.hunt.tick(dt)
+      if(!this.world.outside)this.hunt.tick(dt)
       if(this.hunt.hunter?.mode==='caught')forgetRun()
       else if(this.elapsed>=this.nextSave){
         this.saved=saveRun(this)
@@ -265,6 +269,7 @@ export class Session {
   }
   draw(){
     this.fx.time=this.time
+    this.crossings.view?.render(this.fx)
     this.engine.render(this.fx)
   }
   loop=(t:number)=>{

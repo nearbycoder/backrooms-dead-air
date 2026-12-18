@@ -1,4 +1,5 @@
 import {sites,siteIDs,landmarkCenter,bathIDs,bathZone} from '../world/sites'
+import {doorAt} from '../world/outside/destinations'
 import {globalSpot,identify,cell,key,zones} from '../world/atlas'
 import {place,type Spot,type Zone} from '../world/room'
 import {byZone} from '../world/catalog'
@@ -23,7 +24,7 @@ zoneOf.threshold='yellow'
 wings.forEach((id,i)=>zoneOf[id]=districtOf(i))
 for(const id of bathIDs)zoneOf[id]=bathZone(id)
 siteIDs.forEach((v,i)=>zoneOf[v]=sites[Math.floor(i/9)].zone)
-export type Target={kind:'tape'|'phone'|'lift'|'reel',section:string,zone:Zone,point:Spot}
+export type Target={kind:'tape'|'phone'|'lift'|'reel'|'postcard'|'portal',section:string,zone:Zone,point:Spot}
 export function targetAt(seed:number,x:number,z:number,kind:Target['kind']):Target|undefined{
   const {name,turn}=identify(seed,x,z)
   const i=kind==='tape'?0:kind==='phone'?1:kind==='lift'?2:3
@@ -44,6 +45,21 @@ export function findSignal(seed:number,body:Body,have:ReadonlySet<string>){
       if(!point||!finished&&have.has(point.zone))continue
       const d=Math.hypot(body.x-point.point.x,body.z-point.point.z)
       if(d<dist){best=point;dist=d}
+    }
+    if(dist<radius*24)break
+  }
+  return best
+}
+export function findDoor(seed:number,body:Body,photos:ReadonlySet<string>){
+  const x=cell(body.x),z=cell(body.z)
+  let best:Target|undefined,dist=Infinity
+  for(let radius=0;radius<67;radius++){
+    for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
+      if(Math.abs(i)!==radius&&Math.abs(j)!==radius)continue
+      const gate=doorAt(seed,x+i,z+j)
+      if(!gate||photos.has(gate.id))continue
+      const d=Math.hypot(body.x-gate.x,body.z-gate.z)
+      if(d<dist){best={kind:'portal',section:key(x+i,z+j),point:gate,zone:'store'};dist=d}
     }
     if(dist<radius*24)break
   }

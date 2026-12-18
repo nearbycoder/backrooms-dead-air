@@ -1,4 +1,5 @@
 import {landmarkAt} from '../world/sites'
+import type {Plate} from '../engine/plate'
 import {type Engine} from '../engine/renderer'
 import {Atlas,cell,key,type Section} from '../world/atlas'
 import {SIZE,HALF} from '../world/room'
@@ -23,6 +24,18 @@ export class Stream {
     this.queue=[];this.wanted.clear();this.pending.clear()
     for(const k of this.engine.plates.keys())this.onUnload?.(k)
     this.engine.clear()
+    this.physics.outside=undefined
+  }
+  arrive(plate:Plate,away:boolean){
+    this.reset()
+    this.physics.inStore=false
+    const section=plate.place as Section
+    if(away)this.physics.outside=section
+    this.wanted.add(section.key)
+    this.engine.attach(plate)
+    this.engine.use(section.key)
+    this.onLoad?.(section)
+    this.engine.trimCache()
   }
   async shop(){
     this.reset()
@@ -59,7 +72,7 @@ export class Stream {
     return promise
   }
   update(x:number,z:number){
-    if(this.physics.inStore)return
+    if(this.physics.inStore||this.physics.outside)return
     const sx=cell(x),sz=cell(z)
     const curr=key(sx,sz)
     if(this.engine.active?.place.key!==curr)this.engine.use(curr)

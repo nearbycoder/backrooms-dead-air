@@ -76,7 +76,7 @@ export class Optics {
   down=new FullPass(extract,{source:null})
   blur=new FullPass(blur,{source:null,direction:new T.Vector2()})
   adapt=new FullPass(adapt,{source:null,previous:null,delta:.016,hold:0,base:1})
-  final=new FullPass(image,{uScene:null,uDepth:null,uBloom:null,uAdapt:null,uTorchMap:null,uSunMap:null,uSunVP:new T.Matrix4(),uTorchVP:new T.Matrix4(),uInvVP:new T.Matrix4(),uCamera:new T.Vector3(),uSun:new T.Vector3(),uSunPower:new T.Vector3(),uSunCenter:new T.Vector3(),
+  final=new FullPass(image,{uScene:null,uDepth:null,uBloom:null,uAdapt:null,uTorchMap:null,uSunMap:null,uSunVP:new T.Matrix4(),uTorchVP:new T.Matrix4(),uInvVP:new T.Matrix4(),uCamera:new T.Vector3(),uSun:new T.Vector3(),uSunPower:new T.Vector3(),uSunCenter:new T.Vector3(),uSunReach:12,
     uHasSun2:false,uSunMap2:null,uSunVP2:new T.Matrix4(),uSun2:new T.Vector3(),uSunPower2:new T.Vector3(),uSunCenter2:new T.Vector3(),uNear:.04,uFar:60,uTime:0,uGlitch:0,uBlack:0,uFilm:0,uFlash:0,uPressure:0,uEV:1,uAO:6,uSteps:6,uHDR:false,uHasSun:false,uPixel:new T.Vector2()})
   inverse=new T.Matrix4()
   constructor(public hdr:boolean){

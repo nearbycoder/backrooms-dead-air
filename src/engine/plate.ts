@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {sky} from './sky'
+import {Weather} from './weather'
 import type {Room} from '../world/room'
 import {SIZE} from '../world/room'
 import {Q,linear,type V,unit} from '../world/math'
@@ -53,6 +55,8 @@ export class Plate {
   day:T.Vector3
   haze:T.Vector3
   sunMatrix=new T.Matrix4()
+  sky?:ReturnType<typeof sky>
+  weather?:Weather
   sunJoined=0
   sunTarget?:T.WebGLRenderTarget
   cube?:T.WebGLCubeRenderTarget
@@ -71,10 +75,15 @@ export class Plate {
     const sun=vector(unit(spec.sun||[0,1,0]))
     this.sun=sun.clone().transformDirection(this.scene.matrixWorld)
     this.day=vector(spec.daylight||[0,0,0])
-    this.haze=vector(linear(spec.tint)).multiplyScalar(.142)
+    this.haze=vector(linear(spec.tint)).multiplyScalar(spec.exterior?.96:.142)
+    if(spec.exterior){
+      this.sky=sky(spec.exterior,this.sun,this.day)
+      this.scene.add(this.sky)
+      if(assets.getAttribute('position'))assets.computeBoundingSphere()
+    }
     const u=uniforms({
       uPlayback:null,uAlbedo:maps.albedo,uNormal:maps.normal,uSigns:maps.signs.tex,uBake:data.map,
-      uHeight:room.h,uBounce:1,uGain:.98,uPass:0,uSeed:(seed%533)*.211,uFlicker:1,uTime:0,uLevel:2,uFog:spec.fog,uViewFog:spec.fog,uViewHaze:this.haze,uRange:36,uHaze:this.haze,
+      uFire:spec.exterior==='camp',uRadius:spec.exterior?36:12,uHeight:room.h,uBounce:1,uGain:.98,uPass:0,uSeed:(seed%533)*.211,uFlicker:1,uTime:0,uLevel:2,uFog:spec.fog,uViewFog:spec.fog,uViewHaze:this.haze,uRange:36,uHaze:this.haze,
       uWorldRoom:this.inv,uLocalSun:sun,uSun:this.sun,uDay:this.day,uGlass:new T.Vector4(...(spec.glass||[0,0,0,0])),
       uLamps:this.lamps,uMobileProp:false,uWorn:Number(room.worn),uDepthPool:spec.depth??0,uWaterLine:spec.water??0,uPool:Number(spec.zone==='pool'),
       uSunMatrix:this.sunMatrix,uSunDepth:null,uSunMap:0,uMotionMatrix:new T.Matrix4(),uMotionDepth:null,uMotionMap:0,
@@ -82,6 +91,7 @@ export class Plate {
       uMirrorMatrix:new T.Matrix4(),uMirror:null,uMirrorLine:0,uMirrorPower:0,uCube:null,uProbe:this.probe,uCubePower:0,uCube2:null,uProbe2:this.secondProbe,uSecond:0,
     })
     this.shader=new T.ShaderMaterial({glslVersion:T.GLSL3,uniforms:u,vertexShader,fragmentShader,side:T.DoubleSide})
+    if(spec.exterior)this.weather=new Weather(this)
     const mesh=(g:T.BufferGeometry,mat=this.shader)=>{
       const m=new T.Mesh(g,mat)
       m.matrixAutoUpdate=false
@@ -110,12 +120,22 @@ export class Plate {
     this.shade.renderOrder=1
   }
   set(data:Record<string,unknown>){
+    if(this.sky){
+      if('uTime' in data){
+        this.sky.material.uniforms.time.value=data.uTime
+        this.weather?.tick(data.uTime as number)
+      }
+      if('uLevel' in data){
+        this.sky.material.uniforms.level.value=data.uLevel
+        this.weather?.quality(data.uLevel as number)
+      }
+    }
     const u=this.shader.uniforms
     for(const key in data)u[key].value=data[key]
   }
   update(camera:T.PerspectiveCamera,f:Preset){
     const p=this.localCamera.copy(camera.position).applyMatrix4(this.inv)
-    const d=Math.hypot(Math.max(0,Math.abs(p.x)-12),Math.max(0,Math.abs(p.z)-12))
+    const d=this.room.spec.exterior?0:Math.hypot(Math.max(0,Math.abs(p.x)-12),Math.max(0,Math.abs(p.z)-12))
     this.distance=d
     this.scene.visible=d<f.distance*(this.room.landmark===undefined?1:1.68)
     this.near.visible=d<Math.min(f.distance*.61,21)
@@ -141,6 +161,8 @@ export class Plate {
     this.set({uSunMap:0,uSunDepth:null,uCube:null,uCubePower:0,uCube2:null,uSecond:0})
   }
   dispose(){
+    this.weather?.dispose()
+    this.sky?.geometry.dispose();this.sky?.material.dispose()
     this.dropGPU();this.shader.dispose();this.glazing?.dispose();this.scene.removeFromParent()
     this.props.geometry.dispose();for(const detail of this.details)detail.geometry.dispose()
   }

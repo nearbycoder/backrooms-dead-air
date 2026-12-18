@@ -1,11 +1,12 @@
 import {LastReturn} from './ending'
+import {places} from '../world/outside/destinations'
 import {sites} from '../world/sites'
 import * as T from 'three'
 import type {Session} from './session'
 import {type Section,where} from '../world/atlas'
 import {type V,clamp,smooth,hash} from '../world/math'
 import {type Spot} from '../world/room'
-import {beside,direction,findSignal,findReel,pairLift,records,type Target} from './records'
+import {beside,direction,findDoor,findSignal,findReel,pairLift,records,type Target} from './records'
 import {Decorations,marker} from '../engine/objects'
 import {$} from '../ui/config'
 type Mark={p:V,n:V}
@@ -17,6 +18,7 @@ export class Exploration {
   visibleMarks=new Map<string,T.Mesh[]>()
   target?:Target
   tracking=false
+  beyond=false
   bonus=false
   lastScan=-10
   lastPing=-10
@@ -29,7 +31,7 @@ export class Exploration {
   clear(){
     this.ending?.dispose();this.ending=undefined
     for(const k of this.decorations.keys())this.leave(k)
-    this.pairs.clear();this.marks.clear();this.tracking=this.bonus=false;this.shifting=undefined
+    this.pairs.clear();this.marks.clear();this.tracking=this.bonus=this.beyond=false;this.shifting=undefined
     this.target=this.active=undefined;this.lastScan=this.lastPing=-10;this.lastRing=this.lastHint=0
   }
   enter(s:Section){
@@ -62,7 +64,7 @@ export class Exploration {
   chalk(){
     const g=this.g,eye=g.engine.camera
     const ray=new T.Raycaster(eye.position,eye.getWorldDirection(new T.Vector3()),0,2.72)
-    const visible=[...g.engine.plates.values()].filter(r=>r.scene.visible&&r.localCamera.length()<21)
+    const visible=[...g.engine.plates.values()].filter(r=>r.scene.visible&&(r.room.spec.exterior||r.localCamera.length()<21))
     const hit=ray.intersectObjects(visible.map(p=>p.base),false)[0]
     if(!hit?.face){g.message('Move closer to a wall or look at the floor.',2.24);return}
     const n=hit.face.normal.transformDirection(hit.object.matrixWorld)
@@ -76,7 +78,8 @@ export class Exploration {
     g.sound.one('noise',4881,1709,.123,.241)
     g.sound.one('noise',4188,1307,.109,.273,0,.206)
   }
-  tune(bonus:boolean){
+  tune(bonus:boolean,beyond=false){
+    this.beyond=beyond&&this.g.crossings.photos.size<8
     this.bonus=bonus&&this.g.reels.size<8
     this.tracking=true
     this.scan()
@@ -84,7 +87,11 @@ export class Exploration {
     document.querySelector('[data-pad=signal]')?.classList.add('active')
   }
   scan(){
-    this.target=this.bonus?findReel(this.g.seed,this.g.player,this.g.reels):findSignal(this.g.seed,this.g.player,this.g.tapes)
+    const g=this.g,out=g.world.outside
+    if(out){
+      const found=g.crossings.photos.has(out.room.id)
+      this.target={kind:found?'portal':'postcard',point:found?out.door!:out.room.postcard!,zone:'store',section:out.key}
+    }else this.target=this.beyond?findDoor(g.seed,g.player,g.crossings.photos):this.bonus?findReel(this.g.seed,this.g.player,this.g.reels):findSignal(this.g.seed,this.g.player,this.g.tapes)
     this.lastScan=this.g.time
   }
   signal(){
@@ -94,12 +101,14 @@ export class Exploration {
     if(g.time-this.lastScan>7)this.scan()
     if(!this.target){$('signal').textContent='Searching…';return}
     const dx=this.target.point.x-p.x,dz=this.target.point.z-p.z
-    const distance=Math.hypot(dx,dz)
+    const vertical=this.target.point.y-p.eye
+    const distance=Math.hypot(dx,dz,vertical)
     const {arrow,pan,angle}=direction(p.yaw,dx,dz)
     const bars=Math.round(clamp(1.-distance/102)*7)
     const sign=distance<2.19?'◆':arrow
-    const subject=this.target.kind==='phone'?'Phone':this.target.kind==='reel'?'Reel':'VHS'
-    const text=subject+'  '+sign+'   '+Math.round(distance)+' m  '+'▮'.repeat(bars)+'▯'.repeat(7-bars)
+    const subject=this.target.kind==='postcard'?'Photo':this.target.kind==='portal'?'Door':this.target.kind==='phone'?'Phone':this.target.kind==='reel'?'Reel':'VHS'
+    const level=Math.abs(vertical)>2.33?(vertical>0?' above':' below'):''
+    const text=subject+level+'  '+sign+'   '+Math.round(distance)+' m  '+'▮'.repeat(bars)+'▯'.repeat(7-bars)
     if($('signal').textContent!==text)$('signal').textContent=text
     if(g.time-this.lastPing>clamp(distance*.009+.48,.53,2.32)){
       const freq=clamp(756+186*(1.-Math.abs(angle))-.44*distance,392,961)
@@ -122,6 +131,7 @@ export class Exploration {
         if(block<d-.29)return
         closest=h;result={kind,section:s.key,zone,point:pos}
       }
+      if(s.room.postcard&&!g.crossings.photos.has(s.room.id))test('postcard',s.room.postcard)
       if(!g.reels.has(zone))for(const pos of s.reels)test('reel',pos)
       if(!g.tapes.has(zone))for(const pos of s.tapes)test('tape',pos)
       for(const pos of s.phones)test('phone',pos)
@@ -141,6 +151,16 @@ export class Exploration {
     }
     const spot=this.nearby()
     if(!spot){g.message(g.controls.touch?'Get closer, or tap the signal button to find a tape.':'Move closer. Press R to track a signal.',2.5);return}
+    if(spot.kind==='postcard'){
+      const site=places.get(g.current.room.id)!
+      g.crossings.photos.add(site.id);g.nextSave=0;g.sound.pickup();g.pips=.38
+      if(g.crossings.photos.size===places.size)this.beyond=false
+      g.message('Photograph '+g.crossings.photos.size+' of '+places.size+'  ·  '+site.card+'\nFollow the signal back to the door.',5.3)
+      g.caption(site.memory,8.7)
+      this.tracking=true;this.scan()
+      document.querySelector('[data-pad=signal]')?.classList.add('active')
+      return
+    }
     if(spot.kind==='reel'){
       const loc=sites.find(t=>t.zone===spot.zone)!
       g.reels.add(spot.zone);g.nextSave=0
@@ -228,14 +248,14 @@ export class Exploration {
   tick(){
     const g=this.g
     if(!g.fallen)return
-    for(const deco of this.decorations.values())deco.update(g.time,g.tapes.has(deco.plate.room.spec.zone),g.engine.level===0,g.reels.has(deco.plate.room.spec.zone))
+    for(const deco of this.decorations.values())deco.update(g.time,deco.plate.room.postcard?g.crossings.photos.has(deco.plate.room.id):g.tapes.has(deco.plate.room.spec.zone),g.engine.level===0,g.reels.has(deco.plate.room.spec.zone))
     this.signal()
     const before=this.active
     const spot=this.active=this.nearby()
     if(spot?.kind!==before?.kind){
       $('usePrompt').hidden=!spot
       if(spot){
-        const text={tape:'Take tape',phone:'Answer payphone',lift:'Call elevator',reel:'Take master reel'}[spot.kind]
+        const text={postcard:'Take photograph',portal:'Walk through',tape:'Take tape',phone:'Answer payphone',lift:'Call elevator',reel:'Take master reel'}[spot.kind]
         $('usePrompt').innerHTML=(g.controls.touch?'':'<kbd>E</kbd>')+text
         document.querySelector('[data-pad=use]')?.classList.add('active')
       }else document.querySelector('[data-pad=use]')?.classList.remove('active')
@@ -245,7 +265,11 @@ export class Exploration {
       g.sound.ring(direction(g.player.yaw,pt.x-g.player.x,pt.z-g.player.z).pan)
       this.lastRing=g.time
     }
-    if(g.elapsed>46&&g.elapsed-this.lastHint>91&&!this.tracking&&g.tapes.size<8&&g.fx.pressure<.1){
+    if(g.world.outside&&g.time-this.lastHint>40&&!this.tracking){
+      if(g.messageEnd<g.time)g.message(g.controls.touch?'Tap the signal to find what was left here.':'Press R to trace a signal outside the maze.',4.7)
+      this.lastHint=g.time
+    }
+    if(!g.world.outside&&g.elapsed>46&&g.elapsed-this.lastHint>91&&!this.tracking&&g.tapes.size<8&&g.fx.pressure<.1){
       if(g.messageEnd<g.time)g.message(g.controls.touch?'Tap the radio signal to locate a tape.':'R tracks the nearest missing recording. Q marks a wall.',4.24)
       this.lastHint=g.elapsed
     }

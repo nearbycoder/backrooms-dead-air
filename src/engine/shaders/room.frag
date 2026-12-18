@@ -36,6 +36,8 @@ uniform float uPass;
 uniform float uLevel;
 uniform float uFog;
 uniform float uWaterLine;
+uniform float uRadius;
+uniform bool uFire;
 uniform float uDepthPool;
 uniform float uMirrorLine;
 uniform float uRange;
@@ -87,20 +89,32 @@ vec3 transmission(vec3 p){
     if(r<arc)return vec3(.12,.46,1);
     return cos(a*8.)<0.?vec3(.08,.9,.61):vec3(1,.135,.22);
 }
-float shadow(sampler2D depth,vec3 p,float bias,float width){
+// Reconstruct the receiver's depth at the centre of each sampled texel.
+// The two sun projections are orthographic with mutually perpendicular rows.
+vec2 planeSlope(mat4 vp,vec3 normal){
+    mat3 m=transpose(mat3(vp));
+    vec3 q=(normal*m)/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+    return abs(q.z)>.0001?clamp(-q.xy/q.z,-8.,8.):vec2(0.);
+}
+float tap(sampler2D depth,vec3 uvz,vec2 off,vec2 slope,vec2 size){
+    vec2 center=(floor(uvz.xy*size+off)+.5)/size;
+    return step(uvz.z+dot(slope,center-uvz.xy),texture(depth,center).x);
+}
+float shadow(sampler2D depth,vec3 p,float bias,float width,vec2 slope){
     vec3 b=p*.5+.5;
     if(any(lessThan(b,vec3(0)))||any(greaterThan(b,vec3(1))))return 1.;
-    float z=b.z-bias;
-    vec2 px=width/vec2(textureSize(depth,0));
-    if(uLevel<1.)return step(z,texture(depth,b.xy).x);
-    vec2 k=px*vec2(.42,.86);
-    float s=step(z,texture(depth,b.xy+k).x)+step(z,texture(depth,b.xy-k).x);
+    b.z-=bias;
+    vec2 size=vec2(textureSize(depth,0));
+    if(uLevel<1.)return tap(depth,b,vec2(0.),slope,size);
+    vec2 k=width*vec2(.42,.86);
+    float s=tap(depth,b,k,slope,size)+tap(depth,b,-k,slope,size);
     k=vec2(k.y,-k.x);
-    s+=step(z,texture(depth,b.xy+k).x)+step(z,texture(depth,b.xy-k).x);
+    s+=tap(depth,b,k,slope,size)+tap(depth,b,-k,slope,size);
     if(uLevel<3.)return s*.25;
-    s+=step(z,texture(depth,b.xy).x)*2.;
-    s+=step(z,texture(depth,b.xy+vec2(px.x*.57,0)).x)+step(z,texture(depth,b.xy-vec2(px.x*.57,0)).x);
-    s+=step(z,texture(depth,b.xy+vec2(0,px.y*.57)).x)+step(z,texture(depth,b.xy-vec2(0,px.y*.57)).x);
+    s+=tap(depth,b,vec2(0.),slope,size)*2.;
+    k=vec2(width*.57,0.);
+    s+=tap(depth,b,k,slope,size)+tap(depth,b,-k,slope,size);
+    s+=tap(depth,b,k.yx,slope,size)+tap(depth,b,-k.yx,slope,size);
     return s*.1;
 }
 vec3 specular(vec3 N,vec3 V,vec3 L,vec3 f,float rough){
@@ -130,7 +144,7 @@ vec3 flashlightBounce(vec3 pos){
 }
 vec3 probeDirection(vec3 direction){
     vec3 d=mat3(uWorldRoom)*direction;
-    vec3 limit=mix(vec3(-12.,0.,-12.),vec3(12.,uHeight,12.),step(vec3(0),d));
+    vec3 limit=mix(vec3(-uRadius,0.,-uRadius),vec3(uRadius,uHeight,uRadius),step(vec3(0),d));
     vec3 times=(limit-vLocal)/(d+vec3(.00001));
     float t=max(.1,min(times.x,min(times.y,times.z)));
     return vP+direction*t-uProbe;
@@ -165,7 +179,7 @@ float wave(vec2 x){
          + sin(dot(x,vec2(9.3,-6.7))-t*1.93)*.17+noise(x*3.3+t*.13)*.38;
 }
 void main(){
-    if(uPass==1.&&(vP.y<=uMirrorLine+.006||vResponse.x==9.))discard;
+    if(uPass==1.&&(vP.y<=uMirrorLine+.006||vResponse.x==9.||vResponse.x==23.))discard;
     vec3 baseN=normalize(vN)*(gl_FrontFacing?1.:-1.);
     vec3 V=cameraPosition-vP;
     float dist=length(V);V/=max(.0001,dist);
@@ -177,7 +191,7 @@ void main(){
     float metal=vResponse.y;
     float rough=vSurface.z;
     float wet=0.;
-    float water=style==9?1.:0.;
+    float water=(style==9||style==23)?1.:0.;
     vec3 col=vTint;
     if(style==17){
         float grain=hash(floor(vUv*vec2(541,284))+floor(uTime*14.));
@@ -338,7 +352,10 @@ void main(){
     if(vMap.x>=0.&&abs(vLocalN.y)<.08){
         occlusion*=.67+.33*smoothstep(0.,.28,vLocal.y);
         occlusion*=.82+.18*smoothstep(0.,.15,abs(uHeight-vLocal.y));
-    }else if(vMap.x<0.&&vP.y<.46)occlusion*=.45+.55*smoothstep(0.,.39,vP.y);
+    }else if(vMap.x<0.&&vP.y<.46&&style!=23){
+        float datum=uRadius>13.?min(0.,uWaterLine):0.;
+        occlusion*=.45+.55*smoothstep(datum,datum+.39,vP.y);
+    }
     if(vResponse.z>0.&&baseN.y>.92){
         float p=grain(tex*.48+uSeed)*.75+.25*noise(tex*2.56);
         wet=smoothstep(.775-vResponse.z*.61,.819-vResponse.z*.61,p);
@@ -346,7 +363,170 @@ void main(){
         b*=1.-.92*wet;
         rough=mix(rough,.081+.046*grain2,wet);
     }
-    if(water>.5){
+    if(style==40){
+        vec2 edge=min(vUv,1.-vUv);
+        float loose=noise(tex*1.7)*.082+grain2*.041;
+        if(min(edge.x,edge.y*3.)+.018<loose)discard;
+        col*=.971+.321*grain1;
+    }
+    if(style==37){
+        vec2 q=tex/vec2(.668,.397);
+        q.x+=.5*mod(floor(q.y),2.);
+        float shape=hash(floor(q));
+        vec2 gap=.5-abs(fract(q)-.5);
+        float seam=1.-smoothstep(.008,.036+aa*.8,min(gap.x,gap.y)+.014*(grain2-.5));
+        col*=.732+.433*shape;
+        col*=1.-.49*seam;
+        b+=sign(.5-fract(q))*.13*seam;
+    }
+    if(style==38){
+        if(length(vUv-.5)>.5)discard;
+        float a=wave(vLocal.xz*1.847);
+        b=vec2(wave(vLocal.xz*1.847+vec2(.047,0))-a,wave(vLocal.xz*1.847+vec2(0,.047))-a)*.51;
+        col=vTint*(.38+.2*a+.31*grain1);
+        rough=.096;
+        wet=.859;
+    }
+    if(style==39){
+        float foam=.976+.47*sin(vLocal.y*71.+uTime*11.74+vLocal.x*7.331);
+        col=vTint*foam;
+        rough=.096;
+        wet=.912;
+    }
+    if(style==35){
+        vec2 p=vLocal.xz-vec2(0.,2.283);
+        float d=abs(p.x)+abs(p.y)-13.817;
+        float basepaths=1.-smoothstep(1.282,1.349,abs(d)+.107*(grain2-.53));
+        float clay=max(basepaths,1.-smoothstep(2.414,2.58,length(p)));
+        clay=max(clay,1.-smoothstep(3.751,3.842,length(p-vec2(0.,13.817))));
+        clay=max(clay,1.-smoothstep(1.798,1.94,length(abs(p)-vec2(13.817,0.))));
+        clay=max(clay,1.-smoothstep(1.819,1.977,length(p+vec2(0.,13.817))));
+        clay=max(clay,smoothstep(32.47,32.68,max(abs(vLocal.x),abs(vLocal.z))));
+        float stripe=sin((p.x+p.y)*1.341)*.73+sin((p.x-p.y)*1.341)*.31;
+        col*=.878+.148*tanh(stripe*9.)+.169*stain;
+        col=mix(col,vec3(.393,.146,.055)*(.483+.48*grain1+.38*grain2)*albedo*1.62,clay);
+    }
+    if(style==36){
+        vec2 q=vec2(tex.x+tex.y,tex.x-tex.y)*6.483;
+        vec2 span=max(fwidth(q),vec2(.021));
+        vec2 gap=abs(fract(q)-.5);
+        float wire=max(1.-smoothstep(.014,.031+span.x*.192,gap.x),1.-smoothstep(.015,.031+span.y*.192,gap.y));
+        if(wire<.51||max(span.x,span.y)>.78)discard;
+    }
+    if(style==31&&axis.y<.2){
+        // Street blocks share a draw call. Vary occupancy by office suite so
+        // lit windows continue in plausible groups past adjacent mullions.
+        vec2 cell=tex/vec2(vSurface.y,3.12);
+        float phase=dot(vLocal.xz,localNormal.xz);
+        cell.x+=floor(phase)*.137;
+        vec2 w=abs(fract(cell)-.5),id=floor(cell)+floor(phase);
+        float occupancy=hash(floor(id/vec2(3.,1.)));
+        float room=hash(id);
+        float mask=1.-smoothstep(.374-aa*.21,.415+aa*.21,max(w.x,1.38*w.y));
+        float floorLight=hash(vec2(id.y,floor(phase)));
+        float outOfHours=step(.664,occupancy*.62+room*.214+floorLight*.166);
+        vec3 lamp=mix(vec3(.384,.581,.91),vec3(1.,.528,.232),step(.337,room));
+        float brightness=.094+.81*hash(id+vec2(16.,5.));
+        float blinds=(.69+.31*sin(tex.y*23.))*(.89+.11*(1.-step(.37,w.x)));
+        blinds*=1.-.66*step(hash(id+.35),.273)*step(.153,w.y);
+        blinds*=.51+.49*smoothstep(.038,.066,w.x);
+        vec3 apartment=lamp*brightness*outOfHours*blinds*1.097+vec3(.007,.011,.021);
+        apartment*=.91+.09*step(.077,w.x);
+        col=mix(col*.338,apartment,mask);
+        float floorBand=1.-smoothstep(.006,.031,abs(w.y-.491));
+        col+=vec3(.026,.057,.113)*floorBand*step(.769,hash(vec2(phase,2.)));
+        float haze=1.-exp(-pow(dist*uFog,1.912)*.288);
+        vec3 skyline=mix(col,uHaze,haze);
+        outColor=vec4(mix(skyline,uHaze,smoothstep(131.,164.,dist)),1.);
+        return;
+    }
+    if(style==32){
+        float blink=smoothstep(.746,.936,cos(uTime*3.18+hash(floor(vLocal.xz))*.14));
+        col*=.102+.899*blink;
+    }
+    if(style==33){
+        vec2 st=vUv;
+        float i=floor(st.x*7.);
+        vec3 bars=vec3(i==0.||i==1.||i==4.||i==5.,i<4.,i==0.||i==2.||i==4.||i==6.);
+        if(st.y<.22)bars=mix(vec3(.047),vec3(.923),step(3.,i));
+        col=mix(vec3(.008),bars,.911)*(.877+.123*sin(st.y*691.));
+    }
+    if(style==34){
+        vec2 q=(vUv-.5)*19.418;
+        float ring=smoothLine(length(q)-8.171,.246,.039);
+        float bar=max(smoothLine(abs(q.x)-1.723,.511,.011)*smoothLine(q.y,3.942,.019),
+                      smoothLine(q.x,1.81,.021)*smoothLine(q.y,.546,.011));
+        col=mix(col,vec3(.85,.761,.529),max(ring,bar)*(.67+.39*grain2));
+    }
+    if(style==30){
+        float u=vUv.x-.5;
+        if(abs(u)+grain(tex*6.79)*.246>.519)discard;
+        float lug=sin(tex.y*38.-abs(u)*5.371);
+        col*=.914+.16*lug+grain2*.14;
+        b.y+=.14*lug;
+    }
+    if(style==29){
+        vec2 p=tex*vec2(6.81,3.776);
+        float blade=grain(p+vec2(.51*sin(p.y*3.27+tex.x),0.));
+        if(blade<.391+vUv.y*vUv.y*.186)discard;
+        col*=.484+1.42*blade*blade;
+    }
+    if(style==27){
+        float h=vLocal.y;
+        float seam=grain(tex*vec2(.144,.11))+.22*(grain2-.5);
+        float slope=baseN.y+seam*.618;
+        float cover=smoothstep(.611,.781,slope+.264*smoothstep(4.,26.,h));
+        col=mix(col*vec3(.563,.692,.719),vec3(.816,.872,.921)*(.74+.29*seam),cover);
+    }
+    if(style==28){
+        float shelf=vLocal.y+grain(tex*.24)*.371;
+        float rust=sin(shelf*6.)*.063+sin(shelf*2.43)*.127+.092*sin(shelf*.872);
+        col*=vec3(1.,.879,.868)*(.741+rust+.219*grain1);
+    }
+    if(style==26){
+        float glitter=noise(tex*167.);
+        float snow=grain(tex*.793);
+        float rim=sat(.48+.62*dot(V,baseN));
+        col=vTint*mix(vec3(.542,.624,.73),vec3(.948,1.,1.012),.228+.632*snow);
+        b*=.72;
+        rough=.677-.41*rim*step(.85,glitter)*(1.-smoothstep(1.,5.,dist));
+    }
+    if(style==24){
+        float wind=.31*noise(vec2(tex.x,tex.y*.5)-vec2(.5,.2)*uTime);
+        float blade=noise(vec2(tex.x*74.,tex.y*16.+wind*13.));
+        float close=1.-smoothstep(4.,19.,dist);
+        col*=mix(vec3(.46,.49,.37),vec3(1.59,1.33,.85),grain1)*(.95+.17*wind+close*(blade-.39)*.89);
+        b+=close*.18*(blade-.39);
+    }
+    if(style==23){
+        vec2 q=vLocal.xz;
+        // Eight independent wave vectors. The slope changes with the
+        // local current, which breaks up long parallel lines in reflection.
+        float detail=1.-smoothstep(7.,58.,dist);
+        float time=uTime;
+        vec2 current=vec2(noise(q*.29-.09*time),noise(q*.447+.153*time))-.5;
+        vec2 p=q+current*.713;
+        vec2 slope=vec2(0.);
+        float swell=0.;
+        float k=.531;
+        float attenuation=.062;
+        vec2 d=vec2(.37,.91);
+        for(int i=0;i<9;i++){
+            float phase=k*dot(p,d)-sqrt(k*9.81)*time*.624;
+            float reach=1.-smoothstep(.7,2.11,k*aa);
+            float wavelet=sin(phase);
+            slope+=attenuation*reach*d*cos(phase)*(1.+.32*wavelet);
+            swell+=wavelet*attenuation*(2.72-float(i)*.211);
+            d=mat2(-.612,.791,-.791,-.612)*d;
+            p+=wavelet*d*.11;
+            k*=1.591;attenuation*=.938;
+            if(uLevel<2.&&i==5)break;
+        }
+        b=vec2(-slope.x,slope.y)*(.58+.53*detail)+current*.068;
+        wet=1.;rough=.094+.081*(1.-detail);
+        float foam=smoothstep(.39,.68,swell+detail*.33*(grain2-.53));
+        col=mix(vTint*vec3(.316,.592,.71)*(.88+.56*swell),vec3(.58,.7,.77),foam*(.32+.42*detail)*grain2);
+    }else if(style==9){
         if(uWaterLine<0.){
             float poolMask=grain(vLocal.xz*.58+vec2(3.8,1.65))+.06*noise(vLocal.xz*7.86);
             if(poolMask<.531)discard;
@@ -405,7 +585,16 @@ void main(){
     }
     float flicker=uFlicker*(1.+.004*sin(uTime*83.+uSeed));
     direct*=uGain*flicker;
-    if(vSurface.x<.01&&style==0&&vMap.x>=0.){
+    if(uFire){
+        vec3 pit=vec3(-.78,.687,5.723)-vLocal;
+        float d2=dot(pit,pit);
+        if(d2<128.){
+            float pulse=sin(uTime*16.953)+.71*sin(uTime*28.771)+.77*cos(uTime*5.39);
+            direct*=1.+.083*pulse/(1.+d2*.062);
+            direct+=vec3(1.,.257,.054)*1.78*(1.+.163*pulse)*max(.0,dot(N,normalize(pit)))/(.48+d2);
+        }
+    }
+    if(uRadius<13.&&vSurface.x<.01&&style==0&&vMap.x>=0.){
         float rim=1.-smoothstep(0.,1.32,12.-max(abs(vLocal.x),abs(vLocal.z)));
         direct=mix(direct,(vec3(.055,.042,.024)+uBounce*vec3(.159,.103,.036))*flicker,rim);
     }
@@ -414,9 +603,9 @@ void main(){
     if(dot(uDay,uDay)>.0){
         if(uSunMap>.5){
             vec3 p=(uSunMatrix*vec4(vP+baseN*.014,1.)).xyz;
-            sunlit=shadow(uSunDepth,p,.00048,1.08);
+            sunlit=shadow(uSunDepth,p,.000111,1.08,planeSlope(uSunMatrix,baseN));
         }
-        if(uMotionMap>.5)sunlit*=shadow(uMotionDepth,(uMotionMatrix*vec4(vP+baseN*.022,1.)).xyz,.0011,1.02);
+        if(uMotionMap>.5)sunlit*=shadow(uMotionDepth,(uMotionMatrix*vec4(vP+baseN*.022,1.)).xyz,.00047,1.02,planeSlope(uMotionMatrix,baseN));
         vec3 beam=uDay*transmission(vLocal)*sunlit;
         direct+=beam*max(dot(uSun,N),0.);
         gloss+=beam*specular(N,V,uSun,f,rough);
@@ -443,7 +632,7 @@ void main(){
             float d2=max(.068,dot(to,to));
             vec3 L=to*inversesqrt(d2);
             float spot=(.71*exp(-5.7*r*r)+.29*(1.-smoothstep(.58,.989,r))+.056*smoothLine(r-.58,.024,.056));
-            float vis=shadow(uTorchDepth,p,.00018+.00045*(1.-sat(dot(baseN,L))),1.31);
+            float vis=shadow(uTorchDepth,p,.00018+.00045*(1.-sat(dot(baseN,L))),1.31,vec2(0.));
             vec3 energy=vec3(1.,.954,.849)*spot*vis*uFlash*23./(d2+.66);
             direct+=energy*sat(dot(N,L));
             gloss+=energy*specular(N,V,L,f,rough);
@@ -466,7 +655,7 @@ void main(){
     // Integrate the fragment's room only up to the portal the sightline uses.
     // The rest of the segment sees the local mixture at the viewer's eye.
     vec2 ray=(mat3(uWorldRoom)*V).xz;
-    vec2 extent=mix(vec2(-12.),vec2(12.),step(vec2(0),ray));
+    vec2 extent=mix(vec2(-uRadius),vec2(uRadius),step(vec2(0),ray));
     vec2 exitDist=(extent-vLocal.xz)/(ray+vec2(1e-7));
     float inside=clamp(min(exitDist.x,exitDist.y),0.,dist);
     float outer=(dist-inside)*uViewFog;

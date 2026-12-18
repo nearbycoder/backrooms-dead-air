@@ -1,12 +1,12 @@
 import {DataUtils} from 'three'
 import {Batch} from './geometry'
-import {loadModels} from './models'
+import {loadModel} from './models'
 import type {Model} from '../world/room'
 export type PropBuffer=Awaited<ReturnType<typeof assemble>>
 // Preserve positions at full precision. Other attributes are quantized before
 // crossing the worker boundary, cutting upload bandwidth and resident memory.
 export async function assemble(items:Model[],base?:string){
-  const list=await Promise.all(items.map(async m=>(await loadModels(m.kind,base))[m.variant%64]))
+  const list=await Promise.all(items.map(m=>loadModel(m.kind,m.variant%64,base)))
   const n=list.reduce((n,mesh)=>n+mesh.n,0)
   const batch=new Batch(Math.max(1,n))
   items.forEach((m,i)=>batch.model(m,list[i]))

@@ -7,6 +7,7 @@ uniform sampler2D uAdapt;
 uniform sampler2D uTorchMap;
 uniform sampler2D uSunMap;
 uniform vec3 uSunCenter;
+uniform float uSunReach;
 uniform bool uHasSun2;
 uniform sampler2D uSunMap2;
 uniform mat4 uSunVP2;
@@ -56,7 +57,7 @@ float obscurance(vec2 uv,float z,float rng){
 }
 vec3 sunShaft(vec3 p,vec3 dir,sampler2D depth,mat4 vp,vec3 center,vec3 sun,vec3 power){
     vec2 d=abs(p.xz-center.xz);
-    if(max(d.x,d.y)>12.)return vec3(0);
+    if(max(d.x,d.y)>uSunReach)return vec3(0);
     vec3 q=(vp*vec4(p,1.)).xyz*.5+.5;
     if(q.z<1.&&all(greaterThan(q.xy,vec2(0)))&&all(lessThan(q.xy,vec2(1)))){
         float vis=step(q.z-.0005,texture(depth,q.xy).r);

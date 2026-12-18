@@ -1,5 +1,6 @@
 import type {Session} from './session'
-import {where,zones} from '../world/atlas'
+import {doorAt,places} from '../world/outside/destinations'
+import {where,zones,cell} from '../world/atlas'
 
 const storageKey='deadair.run.1'
 export function snapshot(g:Session){
@@ -9,6 +10,7 @@ export function snapshot(g:Session){
     player:{x:p.x,y:p.y,z:p.z,yaw:p.yaw,pitch:p.pitch,dist:p.dist,torch:p.torch,
       fatigue:p.fatigue,winded:p.winded,crouch:p.crouch},
     reels:[...g.reels],tapes:[...g.tapes],studied:[...g.studied],
+    outside:g.crossings.returnDoor,seen:[...g.crossings.seen],photos:[...g.crossings.photos],beyond:e.beyond,
     tracking:e.tracking,bonus:e.bonus,pairs:[...e.pairs],marks:[...e.marks],
     hunt:{next:h.next,count:h.count,escaped:h.escaped,last:h.last},
     enemy:m?{
@@ -22,7 +24,7 @@ export function snapshot(g:Session){
 export type Save=ReturnType<typeof snapshot>
 
 export function saveRun(g:Session){
-  if(!g.live||!g.fallen||g.gameOver||g.splitting||g.exploration.shifting)return false
+  if(!g.live||!g.fallen||g.gameOver||g.splitting||g.crossings.trip||g.exploration.shifting)return false
   if(g.hunt.hunter?.mode==='caught'){forgetRun();return false}
   try{localStorage.setItem(storageKey,JSON.stringify(snapshot(g)));return true}
   catch{return false}
@@ -41,6 +43,13 @@ export function readRun():Save|undefined{
     if(![s.tapes,s.reels,s.marks,s.studied,s.pairs].every(Array.isArray))return
     if([...s.tapes,...s.reels].some(k=>!zones.some(z=>k===z)))return
     if(s.marks.some(([k,marks])=>typeof k!=='string'||!Array.isArray(marks)||marks.some(m=>!Array.isArray(m?.p)||!Array.isArray(m?.n))))return
+    if([...(s.seen??[]),...(s.photos??[])].some(id=>!places.has(id)))return
+    if(s.outside){
+      const o=s.outside
+      const gate=doorAt(s.seed,cell(o.x),cell(o.z))
+      if(!gate||gate.id!==o.id||gate.x!==o.x||gate.z!==o.z||gate.a!==o.a||s.enemy)return
+      if(Math.max(Math.abs(p.x),Math.abs(p.z))>35)return
+    }
     if(s.enemy&&!['listener','attendant','spool'].includes(s.enemy.species))return
     return s
   }catch{return}
@@ -51,12 +60,14 @@ export async function restore(g:Session,s:Save){
   g.tapes=new Set(s.tapes);g.reels=new Set(s.reels);g.studied=new Set(s.studied)
   const e=g.exploration
   e.pairs=new Map(s.pairs);e.marks=new Map(s.marks)
-  e.bonus=s.bonus;e.tracking=s.tracking;e.lastHint=s.elapsed
+  g.crossings.seen=new Set(s.seen);g.crossings.photos=new Set(s.photos)
+  e.beyond=s.beyond??false;e.bonus=s.bonus;e.tracking=s.tracking;e.lastHint=s.elapsed
   Object.assign(g.hunt,s.hunt)
   const p=g.player,epoch=g.epoch
   Object.assign(p,s.player,{rise:s.player.y,duck:s.player.crouch?1:0})
   g.sound.nextCreak=g.time+14
-  await g.stream.enter(p.x,p.z)
+  if(s.outside)await g.crossings.restore(s.outside)
+  else await g.stream.enter(p.x,p.z)
   if(epoch!==g.epoch)return
   g.fallen=g.loaded=true
   if(s.enemy){

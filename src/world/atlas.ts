@@ -1,3 +1,4 @@
+import {doorAt,entry,type Passage} from './outside/destinations'
 import {bathsAt,bathZone,landmarkAt,sites} from './sites'
 import {thresholdWalls} from './gates'
 import {generate,byZone} from './catalog'
@@ -50,7 +51,7 @@ export function identify(seed:number,x:number,z:number){
   return {name,turn:x===0&&z===0?0:id%4,seed:id}
 }
 export interface Section {
-  key:string,x:number,z:number,turn:number,seed:number,room:Room,links?:Room,solids:Obstacle[],
+  key:string,x:number,z:number,turn:number,seed:number,room:Room,links?:Room,solids:Obstacle[],door?:Passage,
   tapes:Spot[],reels:Spot[],phones:Spot[],lifts:Spot[],radios:Spot[],perches:Spot[],leaks:Spot[],floats:Spot[],
 }
 export function globalSpot(x:number,z:number,a:number,p:Spot){
@@ -64,12 +65,14 @@ export function makeSection(room:Room,x:number,z:number,n:number,seed:number,wor
     const [px,pz]=turn(b.x,b.z,a),angle=b.a+a
     return {...b,x:px+x*SIZE,z:pz+z*SIZE,a:angle,c:Math.cos(angle),s:Math.sin(angle)}
   })
-  return {key:room.id==='store'?storeKey:key(x,z),room,links,x,z,turn:n,seed,solids,
+  const door=room.spec.exterior?entry(room.id):worldSeed!==undefined?doorAt(worldSeed,x,z):undefined
+  return {key:room.spec.exterior?room.id:room.id==='store'?storeKey:key(x,z),door,room,links,x,z,turn:n,seed,solids,
     tapes:room.tapes.map(transform),reels:room.reels.map(transform),phones:room.phones.map(transform),lifts:room.lifts.map(transform),
     radios:room.radios.map(transform),perches:room.perches.map(transform),leaks:room.leaks.map(transform),floats:room.floats.map(transform)}
 }
 export class Atlas {
-  store=makeSection(generate('store'),0,0,0,156)
+  private shop?:Section
+  get store(){return this.shop??=makeSection(generate('store'),0,0,0,156)}
   rooms=new Map<string,Room>()
   sections=new Map<string,Section>()
   constructor(public seed:number){}

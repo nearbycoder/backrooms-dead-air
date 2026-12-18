@@ -1,5 +1,6 @@
 import {offersHDR} from '../engine/display'
 import {readRun} from '../game/save'
+import {destinations} from '../world/outside/destinations'
 import {sites} from '../world/sites'
 import {names,escapeTip} from '../game/field-guide'
 import {records} from '../game/records'
@@ -8,7 +9,7 @@ import {type Preferences,$,touchDevice,stamp} from './config'
 import type {Session} from '../game/session'
 import {icon} from './icons'
 export type Screen='continue'|'settings'|'guide'|'about'|'pause'|'log'|'lost'|'won'|'trailer'|'error'
-type Go='abandon'|'continue'|'new'|'tune'|'resume'|'back'|'play'|'quit'|'fullscreen'|'settings'|'guide'|'log'|'retry'
+type Go='abandon'|'continue'|'new'|'seek'|'tune'|'resume'|'back'|'play'|'quit'|'fullscreen'|'settings'|'guide'|'log'|'retry'
 function button(action:Go,text:string,cls='watch',glyph=''){
   return '<button class="'+(cls==='bare'?'bare':'cta '+cls)+'" data-to="'+action+'">'+(glyph?icon(glyph):'')+text+'</button>'
 }
@@ -90,9 +91,13 @@ export class Menus {
       html=heading('Field recordings','Tape log')+row('Found',g.tapes.size+' / 8')+
         '<p>'+(g.tapes.size===8?'All eight tapes are here. Follow the ringing phone.':'Follow the static. Track the nearest missing tape with '+(g.controls.touch?'the signal button.':'R.'))+'</p>'+
         Object.entries(records).map(([zone,entry],i)=>g.tapes.has(zone)?'<details class="entry"><summary>0'+(i+1)+'　'+entry.title+'<small>'+entry.district+'</small></summary><p>'+entry.fragment+'</p><p class="fine">'+entry.tip+'</p></details>':row('0'+(i+1)+'　'+entry.district,'Missing')).join('')+
+        (g.crossings.seen.size?'<h3>Beyond the doors</h3>'+row('Photographs',g.crossings.photos.size+' / 8')+
+        '<p>Walk through an open doorway to cross. The signal tracks the photograph first, then the way back.</p>'+
+        (g.crossings.photos.size<8&&!g.world.outside?'<div class="tools">'+button('seek',g.exploration.beyond?'Track main signal':'Track a new doorway','play','signal')+'</div>':'')+
+        destinations.map((d,i)=>g.crossings.photos.has(d.id)?'<details class="entry"><summary>0'+(i+1)+'　'+d.card+'<small>'+d.title+'</small></summary><p>'+d.memory+'</p></details>':row('0'+(i+1)+'　'+(g.crossings.seen.has(d.id)?d.title:'Unknown location'),'Missing')).join(''):'')+
         '<h3>Master reels</h3>'+row('Recovered',g.reels.size+' / 8')+
         '<p>Listen for a second signal at the center of eight impossible places. You can go home without these recordings.</p>'+
-        (g.reels.size<8?'<div class="tools">'+button('tune',g.exploration.bonus?'Track main signal':'Track master reels','play','signal')+'</div>':'')+
+        (!g.world.outside&&g.reels.size<8?'<div class="tools">'+button('tune',g.exploration.bonus?'Track main signal':'Track master reels','play','signal')+'</div>':'')+
         sites.map((loc,i)=>g.reels.has(loc.zone)?'<details class="entry"><summary>0'+(i+1)+'　'+loc.title+'<small>'+records[loc.zone].district+'</small></summary><p>'+loc.recording+'</p></details>':row('0'+(i+1)+'　'+loc.title,'Missing')).join('')+
         '<div class="tools">'+button('back','Back')+button('resume','Resume','play')+'</div>'
     }else if((page==='lost'||page==='won')&&g){

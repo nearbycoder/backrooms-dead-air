@@ -1,3 +1,4 @@
+import {packFor} from '../src/engine/models'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
@@ -20,14 +21,25 @@ test('every mesh decodes, has a distinct shape and uses valid indices and materi
   const shapes=new Set<string>()
   let total=0
   for(const [kind,info] of Object.entries(library)){
-    const data=fs.readFileSync('public/geometry/'+kind+'.mesh.gz')
-    assert.equal(data.byteLength,info.bytes,kind)
-    const bytes=gunzipSync(data)
-    const variants=decode(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength))
+    const variants=[]
+    let size=0
+    while(variants.length<info.count){
+      const page=packFor(kind,variants.length)
+      const data=fs.readFileSync('public/geometry/'+page.file)
+      size+=data.byteLength
+      const chunk=gunzipSync(data)
+      const pack=decode(new DataView(chunk.buffer,chunk.byteOffset,chunk.byteLength),page.size)
+      for(const [i,m] of pack.entries()){
+        assert.equal(packFor(kind,variants.length).index,i)
+        variants.push(m)
+      }
+    }
+    assert.equal(size,info.bytes)
     assert.equal(variants.length,info.count,kind)
     let faces=0
     for(const {data,n,v,i,ic} of variants){
       assert.ok(ic>0&&ic%3===0&&n>2,kind)
+      const bytes=Buffer.from(data.buffer,data.byteOffset,data.byteLength)
       const coords=Buffer.alloc(n*6)
       for(let j=0;j<n;j++){
         const off=v+j*9

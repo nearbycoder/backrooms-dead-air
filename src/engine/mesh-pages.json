@@ -1,0 +1,6 @@
+{
+  "tractor": 2, "pram": 4, "cycle": 8,
+  "tree": 16, "shelf": 32, "bookcase": 16, "piano": 16, "rack": 32,
+  "officechair": 32, "vendor": 32, "fan": 16, "sofa": 16,
+  "register": 16, "car": 32
+}

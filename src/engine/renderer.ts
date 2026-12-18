@@ -17,7 +17,7 @@ const basicDepth=new T.ShaderMaterial({
   glslVersion:T.GLSL3,side:T.DoubleSide,colorWrite:false,
   vertexShader:`in vec4 response;
     void main(){
-      bool glass=response.x==9.||response.x==11.||response.x==13.;
+      bool glass=response.x==9.||response.x==11.||response.x==13.||response.x==23.||response.x==36.;
       gl_Position=glass?vec4(2.,2.,2.,1.):projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
   fragmentShader:`out vec4 color;void main(){color=vec4(0);}`,
@@ -34,6 +34,7 @@ export class Engine {
   camera=new T.PerspectiveCamera(69,1,.045,106)
   plates=new Map<string,Plate>()
   active?:Plate
+  detached=new Set<Plate>()
   cache=new Map<string,Promise<Template>>()
   loading=new Map<string,number>()
   maps!:Maps
@@ -108,7 +109,7 @@ export class Engine {
         if(generation!==this.surfaceRevision){next.albedo.dispose();next.normal.dispose();return}
         this.maps.albedo.dispose();this.maps.normal.dispose()
         Object.assign(this.maps,next);this.compact=small
-        for(const plate of this.plates.values())plate.set({uAlbedo:next.albedo,uNormal:next.normal})
+        for(const plate of [...this.plates.values(),...this.detached])plate.set({uAlbedo:next.albedo,uNormal:next.normal})
       }catch{
         // The previous set stays usable if the user is temporarily offline.
       }
@@ -119,7 +120,7 @@ export class Engine {
     this.auto=value<0
     this.level=this.auto?initialLevel():clamp(value,0,presets.length-1)
     this.adaptive.clear();this.refreshMaterials()
-    if(old!==this.level)for(const p of this.plates.values())p.dropGPU()
+    if(old!==this.level)for(const p of [...this.plates.values(),...this.detached])p.dropGPU()
     this.resize()
   }
   resize(w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight){
@@ -145,7 +146,7 @@ export class Engine {
     }else{this.cache.delete(id);this.cache.set(id,promise)}
     return await promise
   }
-  async insert(p:Placement,stillNeeded:()=>boolean=()=>true){
+  async prepare(p:Placement,stillNeeded:()=>boolean=()=>true){
     const id=p.room.id
     this.loading.set(id,(this.loading.get(id)||0)+1)
     const [data,assets]=await Promise.all([this.template(p),furniture(p.room.models,p.links?p.seed:undefined)]).finally(()=>{
@@ -153,11 +154,25 @@ export class Engine {
       if(!left)this.loading.delete(id)
       else this.loading.set(id,left)
     })
-    if(!stillNeeded()||this.plates.has(p.key)){assets.dispose();return}
+    if(!stillNeeded()){assets.dispose();return}
     const plate=new Plate(p,data,this.maps,assets)
-    this.scene.add(plate.scene)
-    this.plates.set(p.key,plate)
+    this.detached.add(plate)
     return plate
+  }
+  release(plate:Plate){
+    if(this.detached.delete(plate))plate.dispose()
+  }
+  attach(plate:Plate){
+    this.detached.delete(plate)
+    this.scene.add(plate.scene)
+    this.plates.set(plate.place.key,plate)
+    return plate
+  }
+  async insert(p:Placement,stillNeeded:()=>boolean=()=>true){
+    const plate=await this.prepare(p,stillNeeded)
+    if(!plate)return
+    if(this.plates.has(p.key)||!stillNeeded()){this.release(plate);return}
+    return this.attach(plate)
   }
   remove(key:string){
     const p=this.plates.get(key);if(!p)return
@@ -165,7 +180,7 @@ export class Engine {
     p.dispose();this.plates.delete(key)
   }
   trimCache(){
-    const keep=new Set([...this.plates.values()].map(p=>p.room.id))
+    const keep=new Set([...this.plates.values(),...this.detached].map(p=>p.room.id))
     for(const [id,data] of this.cache){
       if(this.cache.size<=Math.max(keep.size,this.level<2?12:21))break
       if(!keep.has(id)&&!this.loading.has(id)){this.cache.delete(id);void data.then(d=>d.dispose(),()=>{})}
@@ -180,7 +195,8 @@ export class Engine {
     const plate=this.plates.get(key)
     if(!plate)return
     this.active=plate
-
+    const far=plate.room.spec.exterior?196:106
+    if(this.camera.far!==far){this.camera.far=far;this.camera.updateProjectionMatrix()}
   }
   all(values:Record<string,unknown>){
     for(const p of this.plates.values())if(p.scene.visible)p.set(values)
@@ -188,11 +204,13 @@ export class Engine {
   }
   setupSun(p:Plate,follow=false){
     const cam=this.lightCam,center=follow?this.camera.position:p.scene.position
-    const size=follow?9:p.room.spec.zone==='store'?18:17
+    const size=follow?9:p.room.spec.exterior?53:p.room.spec.zone==='store'?18:17
+    cam.far=p.room.spec.exterior?202:68
     cam.left=cam.bottom=-size;cam.right=cam.top=size
-    cam.position.copy(center).addScaledVector(p.sun,32)
+    cam.position.copy(center).addScaledVector(p.sun,p.room.spec.exterior?97:32)
     cam.lookAt(center);cam.updateProjectionMatrix();cam.updateMatrixWorld()
     cam.layers.set(follow?2:0)
+    if(follow&&p.room.spec.exterior)cam.layers.enable(0)
     return cam
   }
   sunlight(p:Plate){
@@ -337,7 +355,7 @@ export class Engine {
       const level=this.adaptive.update(fx.dt,this.level)
       if(level!==this.level||scale!==this.adaptive.scale){
         this.level=level;this.refreshMaterials()
-        if(scale===this.adaptive.scale)for(const plate of this.plates.values())plate.dropGPU()
+        if(scale===this.adaptive.scale)for(const plate of [...this.plates.values(),...this.detached])plate.dropGPU()
         this.resize()
       }
     }
@@ -358,6 +376,7 @@ export class Engine {
       uMotionDepth:shadow?this.motion.depthTexture:null,uMotionMatrix:this.motionVP,uMotionMap:0,uMirrorPower:0})
     for(const plate of this.plates.values())if(plate.room.landmark!==undefined)plate.set({uRange:q.distance*1.68})
     if(shadow)for(const plate of suns)if(plate.sun.dot(sun.sun)>.995)plate.set({uMotionMap:1})
+    if(p.room.spec.exterior)p.set({uRange:164})
     const probe=near.find(plate=>plate.distance<2.19&&(plate.data.hasWet||plate.room.spec.zone==='store')&&!plate.cube)
     if(probe)this.capture(probe)
     else if(p.data.hasWet||p.room.spec.zone==='store')this.capture(p)
@@ -369,7 +388,7 @@ export class Engine {
     if(show)this.projector.advance(gl,this.optics.scene,fx.time,this.level<2)
     const strength=(plate?:Plate)=>plate?plate.day.clone().multiplyScalar(1.-smooth((plate.distance-5.52)/3.48)):this.zero
     this.optics.render(gl,camera,fx,{uHDR:this.display.ready,
-      uHasSun:!!sun,uSunMap:sun?.sunTarget?.depthTexture??null,uSunVP:sun?.sunMatrix??p.sunMatrix,
+      uSunReach:p.room.spec.exterior?45:12,uHasSun:!!sun,uSunMap:sun?.sunTarget?.depthTexture??null,uSunVP:sun?.sunMatrix??p.sunMatrix,
       uSun:sun?.sun??p.sun,uSunPower:strength(sun),uSunCenter:sun?.scene.position??this.zero,
       uHasSun2:!!other,uSunMap2:other?.sunTarget?.depthTexture??null,uSunVP2:other?.sunMatrix??p.sunMatrix,
       uSun2:other?.sun??p.sun,uSunPower2:strength(other),uSunCenter2:other?.scene.position??this.zero,
@@ -379,6 +398,7 @@ export class Engine {
   dispose(){
     this.surfaceRevision++;window.clearTimeout(this.surfaceJob)
     this.clear()
+    for(const plate of this.detached)this.release(plate)
     for(const value of this.cache.values())void value.then(d=>d.dispose())
     this.cache.clear()
     for(const rt of [this.grid,this.mirror,this.torchRT,this.motion])rt.dispose()

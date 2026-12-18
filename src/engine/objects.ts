@@ -192,6 +192,18 @@ export class Decorations {
       m.position.set(p.x,p.y,p.z);m.rotation.y=p.a;m.layers.set(layer)
       this.group.add(m);return m
     }
+    if(room.postcard){
+      const spot=room.postcard
+      const photo=mesh(parts(r=>{
+        r.box(0,0,0,.297,.331,.022,paint(0xfbe9c6))
+        r.box(0,.018,.014,.262,.247,.009,paint(0x3b4043))
+        r.box(0,.062,.022,.259,.153,.005,paint(0x977963))
+        r.box(.05,.081,.026,.069,.069,.007,light(0xffbd65,1.27,0))
+        r.box(0,-.094,.025,.218,.021,.007,light(0xff9d49,2.01,0))
+      }),spot)
+      const glow=mesh(new T.PlaneGeometry(.641,.641),spot,this.halo,1);glow.position.z+=.016
+      this.beacons.push(photo,glow)
+    }
     if(!have.has(room.spec.zone))for(const spot of room.tapes){
       const tape=mesh(cassette(),spot)
       tape.rotation.y+=.129

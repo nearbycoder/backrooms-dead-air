@@ -48,7 +48,8 @@ export class Batch {
     const [ax,ay,aw,ah]=f.sign?signs.get(f.sign):[0,0,1,1]
     for(let j=0;j<4;j++){
       const u=+(j===1||j===2),v=+(j>1)
-      const x=start[0]+f.u[0]*u+f.v[0]*v,y=start[1]+f.u[1]*u+f.v[1]*v+(f.slope||0)*(u-.5)*(1-v),z=start[2]+f.u[2]*u+f.v[2]*v
+      const tu=u+(.5-u)*(f.taper??0)*v
+      const x=start[0]+f.u[0]*tu+f.v[0]*v,y=start[1]+f.u[1]*tu+f.v[1]*v+(f.slope||0)*(u-.5)*(1-v),z=start[2]+f.u[2]*tu+f.v[2]*v
       const s=f.atlas?(f.atlas[0]+w*u)/MAP_W:-1
       const t=f.atlas?(f.atlas[1]+h*v)/(atlasHeight*2):0
       this.write(x,y,z,...n,ax+u*aw,ay+v*ah,s,t,f.m)
@@ -59,14 +60,17 @@ export class Batch {
     const {data,n,v,i,ic}=mesh
     const rot=new T.Matrix4().makeRotationFromEuler(new T.Euler(model.pitch,model.yaw,model.roll,'YXZ')).elements
     const [w,h,d]=model.scale,[x,y,z]=model.p,base=this.count
-    const colors=model.tint?finishes.map((m,j)=>j===36||j===9||j===14||j===3?recolor(m,model.tint!):m):finishes
+    const colors=model.tint?finishes.map((m,j)=>j===36||j===9||j===14||j===3||j===49?recolor(m,model.tint!):m):finishes
     for(let k=0;k<n;k++){
       const off=v+k*9
       const px=data.getInt16(off,true)*w/2048,py=data.getInt16(off+2,true)*h/2048,pz=data.getInt16(off+4,true)*d/2048
-      const [nx,ny,nz]=decodeNormal(data,off+6),m=colors[data.getUint8(off+8)]
+      const [ax,ay,az]=decodeNormal(data,off+6),m=colors[data.getUint8(off+8)]
+      // The inverse transpose preserves the facet slope of non-uniformly scaled models.
+      const nx=ax/w,ny=ay/h,nz=az/d
+      const length=1/Math.sqrt(nx*nx+ny*ny+nz*nz)
       this.write(
         x+px*rot[0]+py*rot[4]+pz*rot[8],y+px*rot[1]+py*rot[5]+pz*rot[9],z+px*rot[2]+py*rot[6]+pz*rot[10],
-        nx*rot[0]+ny*rot[4]+nz*rot[8],nx*rot[1]+ny*rot[5]+nz*rot[9],nx*rot[2]+ny*rot[6]+nz*rot[10],
+        (nx*rot[0]+ny*rot[4]+nz*rot[8])*length,(nx*rot[1]+ny*rot[5]+nz*rot[9])*length,(nx*rot[2]+ny*rot[6]+nz*rot[10])*length,
         px,py,-1,0,m)
     }
     this.reserve(ic)
@@ -74,11 +78,14 @@ export class Batch {
   }
   tube(t:Tube){
     const axis=unit(sub(t.to,t.from)),u=unit(cross(axis,Math.abs(axis[1])>.9?X:Y)),v=cross(axis,u)
+    // A frustum's surface normal tilts toward the end with the smaller radius.
+    const slope=mul(axis,(t.r-t.r2)/Math.max(.000001,len(sub(t.to,t.from))))
     for(let j=0;j<=t.n;j++){
       const a=j/t.n*TAU
       const n=add(mul(u,Math.cos(a)),mul(v,Math.sin(a)))
-      this.write(...add(t.from,mul(n,t.r)),...n,j/t.n,0,-1,0,t.m)
-      this.write(...add(t.to,mul(n,t.r2)),...n,j/t.n,1,-1,0,t.m)
+      const face=t.r===t.r2?n:unit(add(n,slope))
+      this.write(...add(t.from,mul(n,t.r)),...face,j/t.n,0,-1,0,t.m)
+      this.write(...add(t.to,mul(n,t.r2)),...face,j/t.n,1,-1,0,t.m)
       if(j){
         const b=this.count-4
         this.reserve(6);this.ids.set([b,b+2,b+3,b,b+3,b+1],this.at);this.at+=6
