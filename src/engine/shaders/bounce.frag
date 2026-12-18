@@ -5,7 +5,8 @@ uniform sampler2D uDepth;
 uniform sampler2D uColor;
 uniform mat4 uInverse;
 uniform mat4 uVP;
-uniform vec3 uOrigin;
+uniform int uBlockCount;
+uniform vec4 uBlockers[64];
 uniform vec3 uGrid;
 uniform int uSamples;
 out vec4 outColor;
@@ -18,6 +19,29 @@ bool visible(vec3 p){
     vec3 ndc=q.xyz/max(q.w,.001);
     if(max(abs(ndc.x),abs(ndc.y))>1.)return true;
     return texture(uDepth,ndc.xy*.5+.5).r+.00047>=ndc.z*.5+.5;
+}
+// Segment vs. oriented slabs in coordinates local to the moving light grid.
+// A little normal offset keeps the original illuminated wall from blocking
+// its own outgoing light. These slabs also cover geometry outside the beam.
+bool occluded(vec3 src,vec3 dest){
+    vec2 start=src.xz-uGrid.xz;
+    vec3 delta=dest-src;
+    for(int j=0;j<32;j++){
+        if(j>=uBlockCount)break;
+        vec4 pose=uBlockers[j*2];
+        vec4 shape=uBlockers[j*2+1];
+        mat2 rot=mat2(pose.z,pose.w,-pose.w,pose.z);
+        vec3 r=vec3(rot*(start-pose.xy),src.y);
+        vec3 v=vec3(rot*delta.xz,delta.y);
+        vec3 inv=1./mix(v,vec3(.000001),lessThan(abs(v),vec3(.000001)));
+        vec3 a=(vec3(-shape.xy,shape.z)-r)*inv;
+        vec3 b=(vec3( shape.xy,shape.w)-r)*inv;
+        vec3 mn=min(a,b),mx=max(a,b);
+        float enter=max(max(mn.x,mn.y),max(mn.z,.0001));
+        float leave=min(min(mx.x,mx.y),min(mx.z,1.));
+        if(enter<leave)return true;
+    }
+    return false;
 }
 void main(){
     int j=int(gl_FragCoord.x);
@@ -40,6 +64,7 @@ void main(){
         vec3 n=normalize(cross(right,up));
         float cosine=dot(n,d)*inversesqrt(dist+.0005);
         if(cosine<=0.||!visible(mix(s,p,.42))||!visible(mix(s,p,.86)))continue;
+        if(occluded(s+n*.048,p))continue;
         vec3 flux=texture(uColor,uv).rgb;
         float falloff=.77*exp(-5.*r*r)+.23*(1.-smoothstep(.58,.99,r));
         result+=flux*(falloff*cosine/(.58+dist));

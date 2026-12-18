@@ -29,7 +29,14 @@ export function landmarkCenter(seed:number,i:number,j:number){
 // The long bathhouse spans seven rooms and an adjoining service yard.
 export const bathIDs=['morrow','dry-hall','works-yard','filtration','lockers-east','washroom','deep-end','lantern-bath']
 export function bathsAt(x:number,z:number){
-  const col=x-30*Math.round(x/30),row=-z-30*Math.round(-z/30)
+  // The first baths lie just beyond the starting corridor. Displace later
+  // copies off that axis. Multiples of ten keep them out of the large halls.
+  const u=Math.round(x/30),v=Math.round(-z/30)
+  const h=hash(u,v,1267)
+  if((u||v)&&(h>>>18)%3!==0)return
+  const col=x-30*u-(!u&&!v?0:(h%3-1)*10)
+  if(col!==0&&col!==-1)return
+  const row=-z-30*v-(!u&&!v?0:(h>>>8)%16-10)
   if(col===-1&&row===3)return bathIDs[2]
   if(col!==0||row<2||row>8)return
   return bathIDs[row<4?row-2:row-1]

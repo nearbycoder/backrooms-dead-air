@@ -1,3 +1,4 @@
+import {DataUtils} from 'three'
 import {sites,siteIndex,bathIDs,bathsAt} from '../src/world/sites'
 import {Decorations} from '../src/engine/objects'
 import {Engine,type RenderFX} from '../src/engine/renderer'
@@ -61,4 +62,4 @@ async function benchmark(steps=90){
   times.sort((a,b)=>a-b)
   return {width:g.width,height:g.height,median:times[times.length>>1],p95:times[Math.floor(times.length*.95)],fps:1000*times.length/times.reduce((a,b)=>a+b)}
 }
-Object.assign(window,{g,fx,view,benchmark,decor,labReady:true})
+Object.assign(window,{g,fx,view,benchmark,decor,DataUtils,labReady:true})

@@ -64,7 +64,7 @@ export class Doorway {
     c.projectionMatrix.makePerspective((-.5*width-x)*scale,(.5*width-x)*scale,(height+.021-y)*scale,(.021-y)*scale,near,c.far)
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
     c.updateMatrixWorld()
-    p.update(c,e.q)
+    p.update(c,e.q,resolution)
     p.scene.visible=true
     e.sunlight(p)
     p.set({uTime:fx.time,uLevel:Math.min(2,e.level),uBounce:Number(fx.bounce),uRange:p.room.spec.exterior?143:31,uViewHaze:p.haze,uViewFog:p.room.spec.fog,uPass:0})

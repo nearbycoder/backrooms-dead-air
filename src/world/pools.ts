@@ -1,3 +1,4 @@
+import {tileFalls} from './rubble'
 import {Room,place,aperture} from './room'
 import {profiles} from './profiles'
 import {Q,TAU,rot,add,type V} from './math'
@@ -155,10 +156,11 @@ export function drained(r:Room,yard=false){
     r.rust(-5.481,-.864,z-.293,1.025,1.377,Q)
   }
   r.scatter(1.723,-6.638,1.36,781,1,-1.611)
+  tileFalls(r)
   for(let k=0;k<81;k++){
     const x=r.r.range(-4.43,4.43),z=r.r.range(-7.26,-6.162)
     const height=r.r.range(.021,.127)
-    r.box(x,-1.616+height*.5,z,r.r.range(.054,.246),height,r.r.range(.051,.294),k%4?stone:azure,r.r()*TAU)
+    r.box(x,-1.616+height*.5,z,r.r.range(.054,.246),height,r.r.range(.051,.294),k%4?stone:azure,r.r()*TAU,true,true,31)
     r.shade(x,z,.231,.226,.527,-1.613)
   }
   if(yard){

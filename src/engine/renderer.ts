@@ -1,3 +1,4 @@
+import {BeamBlockers} from './occlusion'
 import {ExtendedDisplay} from './display'
 import {Dust} from './dust'
 import {Projector} from './projector'
@@ -58,6 +59,7 @@ export class Engine {
   torchVP=new T.Matrix4()
   torchInv=new T.Matrix4()
   gridOrigin=new T.Vector3()
+  blockers=new BeamBlockers()
   gi:FullPass
   grid:T.WebGLRenderTarget
   mirror:T.WebGLRenderTarget
@@ -85,7 +87,7 @@ export class Engine {
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
     this.grid=target(144,8,this.hdr)
-    this.gi=new FullPass(bounce,{uDepth:null,uColor:null,uInverse:this.torchInv,uVP:this.torchVP,uOrigin:this.torchCam.position,uGrid:this.gridOrigin,uSamples:24})
+    this.gi=new FullPass(bounce,{uDepth:null,uColor:null,uInverse:this.torchInv,uVP:this.torchVP,uBlockCount:0,uBlockers:this.blockers.data,uGrid:this.gridOrigin,uSamples:24})
     this.mirror=target(32,32,this.hdr,true)
     this.mirror.texture.generateMipmaps=true;this.mirror.texture.minFilter=T.LinearMipmapLinearFilter
     this.camera.rotation.order='YXZ'
@@ -245,7 +247,7 @@ export class Engine {
     this.gl.setRenderTarget(this.motion);this.gl.render(this.scene,cam)
     this.scene.overrideMaterial=null
   }
-  torch(){
+  torch(bounce:boolean){
     const {camera:eye,torchCam:cam,torchRT:rt,scene,gl}=this
     cam.position.copy(eye.position).add(new T.Vector3(.105,-.117,-.042).applyQuaternion(eye.quaternion))
     cam.quaternion.copy(eye.quaternion)
@@ -254,9 +256,10 @@ export class Engine {
     scene.overrideMaterial=rsm
     gl.setRenderTarget(rt);gl.render(scene,cam)
     scene.overrideMaterial=null
-    if(this.q.bounce>0){
+    if(this.q.bounce>0&&bounce){
       this.gridOrigin.copy(cam.position).addScaledVector(cam.getWorldDirection(new T.Vector3()),3.46)
-      this.gi.set({uDepth:rt.depthTexture,uColor:rt.texture,uSamples:this.q.bounce})
+      const uBlockCount=this.blockers.gather(this.plates.values(),this.gridOrigin,this.q.bounce)
+      this.gi.set({uBlockCount,uDepth:rt.depthTexture,uColor:rt.texture,uSamples:this.q.bounce})
       this.gi.draw(gl,this.grid)
     }
   }
@@ -329,7 +332,7 @@ export class Engine {
     this.air.set(0,0,0)
     const dir=this.camera.getWorldDirection(this.gaze)
     for(const plate of this.plates.values()){
-      plate.update(this.camera,this.q)
+      plate.update(this.camera,this.q,this.height)
       const d=plate.distance
       if(d<9)near.push(plate)
       if(d<1.81){
@@ -370,7 +373,7 @@ export class Engine {
     const suns=near.filter(p=>p.sunTarget!==undefined)
     const sun=suns[0],other=suns[1],shadow=!!sun&&this.level>0
     if(shadow)this.movingSun(sun)
-    if(fx.torch)this.torch()
+    if(fx.torch)this.torch(fx.bounce)
     this.all({uPass:0,uPlayback:this.projector.texture,uTime:fx.time,uLevel:this.level,uRange:q.distance,uFlash:0,uBounce:Number(fx.bounce),uFlicker:fx.flicker,
       uTorchMatrix:this.torchVP,uTorchDepth:fx.torch?this.torchRT.depthTexture:null,uTorchOrigin:this.torchCam.position,uBounceGrid:fx.torch&&q.bounce?this.grid.texture:null,uGridOrigin:this.gridOrigin,uTorchGI:Number(q.bounce>0),
       uMotionDepth:shadow?this.motion.depthTexture:null,uMotionMatrix:this.motionVP,uMotionMap:0,uMirrorPower:0})

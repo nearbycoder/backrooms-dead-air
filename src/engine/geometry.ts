@@ -119,6 +119,8 @@ export function debris(r:Room,signs:Signs){
   const batch=new Batch()
   const rng=random(r.seed^87)
   const mats=[paint(0xa89366),paint(0xcac7ae),paint(0x786e56),paint(0xd9d0ad),paint(0x714935),paint(0xe1dabe)]
+  const broken=r.id==='dry-hall'||r.id==='basin'
+  const tile=[0x758379,0xabb1a7,0xb3b09b,0x92aba4,0x3c767e].map(c=>material(c,'grit',.287,.55,.34))
   for(const site of r.debris){
     for(let i=0;i<site.n;i++){
       const d=site.r*Math.sqrt(rng()),a=TAU*rng(),x=site.x+d*Math.cos(a),z=site.z+d*Math.sin(a)
@@ -126,10 +128,20 @@ export function debris(r:Room,signs:Signs){
       const paper=site.kind===1&&rng()<.089
       const w=paper?rng.range(.13,.24):rng.range(.003,.067),h=paper?w*1.31:w*rng.range(.28,1.69)
       const tilt=paper?rng.range(-.014,.014):rng.range(0,w*.58)
-      const center:V=[x,site.y+Math.abs(tilt)*.51+rng()*.007,z]
+      const radius=.5*Math.hypot(w,h)
+      if(r.pits.some(pit=>{
+        const dx=Math.abs(x-pit.x)-pit.w*.5,dz=Math.abs(z-pit.z)-pit.d*.5
+        // Debris scattered on a deck must never float out above its basin.
+        return site.y<pit.y+.076?Math.max(dx,dz)>-radius:Math.max(dx,dz)<radius
+      }))continue
+      const lift=broken?(site.y<0?-1.618:.002):site.y
+      const center:V=[x,lift+Math.abs(tilt)*.51+rng()*(broken?.002:.007),z]
       const U:V=[w*Math.cos(th),tilt,w*Math.sin(th)]
       const V:V=[h*Math.sin(th),0,-h*Math.cos(th)]
-      batch.rect({p:center,u:U,v:V,m:paper?mats[5]:rng.pick(mats),map:false,trace:false,density:1},signs,1)
+      const m=paper?mats[5]:rng.pick(broken?tile:mats)
+      const taper=paper?0:rng.range(.04,.975)
+      if(!paper){const offset=rng.range(-.249,.249);V[0]+=U[0]*offset;V[2]+=U[2]*offset}
+      batch.rect({p:center,u:U,v:V,m,map:false,trace:false,density:1,taper},signs,1)
     }
   }
   return batch.finish()

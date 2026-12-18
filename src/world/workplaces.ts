@@ -245,8 +245,8 @@ export function hotel(id:string){
         r.wall(x,4.3*i,.617,.634,marble,0,r.h-3.896,3.896)
         r.box(x,4.217,4.3*i,.789,.673,.812,gilt)
         const z=i*4.15
-        hotelWall(r,10.94*side,z,3.35,Q)
-        hotelDoor(r,10.74*side,z,-Q*side,307+Math.abs(i),i===1)
+        hotelWall(r,10.37*side,z,3.35,Q)
+        hotelDoor(r,10.17*side,z,-Q*side,307+Math.abs(i),i===1)
       }
       for(let i=-1;i<=1;i++)chandelier(r,side*3.05,i*6.45,5.03,1.22)
       prop(r,'plant',side*5.73,-6.48,0,0,16,1.9)
