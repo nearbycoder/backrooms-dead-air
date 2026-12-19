@@ -265,7 +265,11 @@ void main(){
                    axis.z>axis.x?eye.xy:vec2(-eye.z,eye.y);
     vec2 tex=axis.y>max(axis.x,axis.z)?vec2(vObject.x,-vObject.z):
              (axis.z>axis.x?vObject.xy:vec2(-vObject.z,vObject.y));
+#ifdef POOL_MATERIAL
+    const int style=POOL_MATERIAL;
+#else
     int style=int(vResponse.x+.5);
+#endif
     float metal=vResponse.y;
     float rough=vSurface.z;
 #ifdef MEADOW

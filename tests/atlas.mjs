@@ -36,8 +36,8 @@ try {
       const { g, fx, view } = window
       fx.film = 0.23
       const looks = []
-      for (const camera of window.cameras(id)) {
-        const metrics = await view(id, ...camera, 1.595, false)
+      async function capture(camera, torch) {
+        const metrics = await view(id, ...camera, 1.595, torch)
         const gl = g.gl.getContext()
         const result = new Uint8Array(g.width * g.height * 4)
         gl.readPixels(0, 0, g.width, g.height, gl.RGBA, gl.UNSIGNED_BYTE, result)
@@ -56,16 +56,32 @@ try {
         avg /= pixels
         const sigma = Math.sqrt(Math.max(0, second / pixels - avg * avg))
         const jpeg = g.gl.domElement.toDataURL('image/jpeg', 0.89).split(',')[1]
-        looks.push({ camera, avg, sigma, black: black / pixels, white: white / pixels, ...metrics, jpeg })
+        return { camera, avg, sigma, black: black / pixels, white: white / pixels, ...metrics, jpeg }
+      }
+      for (const camera of window.cameras(id)) {
+        const unlit = await capture(camera, false)
+        // A doorway into a service tunnel can face an unlit partition. The
+        // player's flashlight must reveal its texture from the same position.
+        if (unlit.avg < 10) unlit.lit = await capture(camera, true)
+        looks.push(unlit)
       }
       return looks
     }, id)
-    for (const [side, { jpeg, ...metrics }] of data.entries()) {
+    for (const [side, { jpeg, lit, ...metrics }] of data.entries()) {
       fs.writeFileSync(dir + '/' + id + '-' + side + '.jpg', Buffer.from(jpeg, 'base64'))
+      if (lit) {
+        const { jpeg, ...check } = lit
+        fs.writeFileSync(dir + '/' + id + '-' + side + '-lit.jpg', Buffer.from(jpeg, 'base64'))
+        metrics.lit = check
+        assert.ok(lit.avg > metrics.avg + 2 && lit.avg < 254 && lit.sigma > 3, id + ' torch')
+      }
       report.push({ id, side, ...metrics })
       if (metrics.avg < 10 || metrics.avg > 224 || metrics.sigma < 10)
         console.warn('Review', id, side, metrics)
-      assert.ok(metrics.tri > 100 && metrics.avg > 1 && metrics.avg < 254 && metrics.sigma > 1, id)
+      assert.ok(
+        metrics.tri > 100 && metrics.avg > 1 && metrics.avg < 254 && (metrics.sigma > 1 || lit?.sigma > 3),
+        id,
+      )
     }
     if (errors.length) throw new Error(id + ' ' + errors.join('\n'))
     if ((n + 1) % 64 === 0 || n + stride >= end) {

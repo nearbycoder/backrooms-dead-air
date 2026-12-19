@@ -42,6 +42,7 @@ node tests/fixture-shadows.mjs
 node tests/panels.mjs
 node tests/solar.mjs
 node tests/secondary.mjs
+node tests/basin.mjs
 node tests/sampling.mjs
 node tests/coverage.mjs
 node tests/air.mjs
@@ -76,7 +77,7 @@ The HDR test uses a simulated display capability with actual WebGPU readback. On
 - Run `node tests/visual.mjs dry-hall,2.122,7.63,0.923,-0.167` to save a camera view. The optional arguments after the room are x, z, yaw, pitch, eye height, flashlight and bounced light. Angles are in radians.
 - Run `ROOMS=256 LEVEL=3 node tests/stream.mjs` to drive a long walk through the renderer. Run `ROUTES=125 node --import tsx --test tests/receiver.test.ts` to walk between objectives across many seeds.
 - Run `node tests/journey.mjs` to test a whole trip through the game loop on a fixed map. The pilot follows the radio with simulated movement and look controls. It lives with the normal hunters and collision rules. Use `BONUS=1 LEVEL=3 node tests/journey.mjs` for the eight master reels and the street ending. Rendering samples every ninth simulation tick by default, so this measures gameplay and streaming, not frame rate.
-- Run `node tests/atlas.mjs` to capture two interior views of every accepted plan. Set `DOORWAYS=1` to inspect two entrances instead. `FIRST` and `END` select a half-open range. Use `STRIDE=32` to revisit the same architectural family in each set. Images and statistics go to `.work/`. These views intentionally omit adjacent sections.
+- Run `node tests/atlas.mjs` to capture two interior views of every accepted plan. Set `DOORWAYS=1` to inspect two entrances instead. `FIRST` and `END` select a half-open range. Use `STRIDE=32` to revisit the same architectural family in each set. Images and statistics go to `.work/`. These views intentionally omit adjacent sections. Very dark entrances also get a second exposure with the flashlight on to check that the player can see the way through.
 - Run `FULL_DECODE=1 npm test` to decode every release lightmap, regenerate each compact layout in memory and compare all its pixels. The regular tests check all digests and dimensions and decode a sample of the compact maps.
 - Run `CHANNEL_RUNS=10 node --import tsx --test tests/channel.test.ts` to walk to all 64 Channel 09 subjects on each of ten map seeds. Use `COMPLETE=1 npm run test:browser -- channel` to capture all scenes on desktop and touch layouts and test the saved pictures and calls.
 - Run `THROTTLE=10 node tests/startup.mjs` after a build to simulate a cold launch at 10 Mbit/s with 70 ms of latency. The startup, stream and atlas tests start isolated local servers as needed.

@@ -36,8 +36,10 @@ const foliageMask = `
       if(max(coverage.r,coverage.g*step(1.5,needle.z))<.344)discard;
     }
   }`
-// Resolve static solid faces before the expensive PBR material. Cutouts,
-// water and animated vertices must still be evaluated by the color pass.
+// Resolve solid faces before the expensive PBR material. Filled pools shade
+// their own refracted view of the basin. In the main view the water surface
+// hides the floor. Skip it when reflecting, and leave drained basins with
+// cutouts below ground level to the color pass.
 const shellDepth = new T.ShaderMaterial({
   glslVersion: T.GLSL3,
   side: T.DoubleSide,
@@ -45,11 +47,14 @@ const shellDepth = new T.ShaderMaterial({
   polygonOffset: true,
   polygonOffsetFactor: 1,
   polygonOffsetUnits: 1,
+  uniforms: uniforms({ uFilled: false }),
   vertexShader: `in vec4 response;
+ uniform bool uFilled;
  out float keep;
  void main(){
    float s=response.x;
-   keep=float(s<9.||(s>=10.&&s<18.)||s==24.||(s>=26.&&s<29.)||(s>=31.&&s<36.)||s==37.||s==43.);
+   bool filled=uFilled&&s==9.&&position.y>=0.;
+   keep=float(filled||s<9.||(s>=10.&&s<18.)||s==24.||(s>=26.&&s<29.)||(s>=31.&&s<36.)||s==37.||s==43.);
    vec4 world=modelMatrix*vec4(position,1.);
    gl_Position=projectionMatrix*viewMatrix*world;
  }`,
@@ -647,6 +652,7 @@ export class Engine {
     const mask = camera.layers.mask,
       background = scene.background
     camera.layers.set(0)
+    shellDepth.uniforms.uFilled.value = camera === this.camera
     scene.overrideMaterial = shellDepth
     // A mirrored target has a mip chain. Three updates it after every
     // render, even this first render that writes depth only.
@@ -660,9 +666,18 @@ export class Engine {
     // A color background forces a depth clear even when autoClear is false.
     scene.background = null
     gl.autoClear = false
-    gl.render(scene, camera)
-    gl.autoClear = true
-    scene.background = background
+    const pool =
+      camera === this.camera && this.active?.room.waterSurfaces.some((s) => s.w * s.d > 18)
+        ? this.active
+        : undefined
+    try {
+      pool?.poolPass(true)
+      gl.render(scene, camera)
+    } finally {
+      pool?.poolPass(false)
+      gl.autoClear = true
+      scene.background = background
+    }
   }
   reflect(height: number, destination: T.WebGLRenderTarget, vp: T.Matrix4) {
     const eye = this.camera,

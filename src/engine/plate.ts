@@ -19,7 +19,7 @@ import type { Room, Rect } from '../world/room'
 import { STYLE } from '../world/surfaces'
 import { SIZE, worldObstacles, type Obstacle } from '../world/room'
 import { Q, linear, type V, unit, smooth } from '../world/math'
-import { structure, Batch, debris, shadowBatch } from './geometry'
+import { structure, Batch, debris, shadowBatch, poolGroups } from './geometry'
 import { lightMap, needles, waterField } from './textures'
 import type { Signs } from './signs'
 import { uniforms } from './optics'
@@ -110,6 +110,7 @@ export async function buildTemplate(r: Room, signs: Signs, compact = false, seed
     buildMovements(r, signs, compact, seed),
   ])
   const { shell, trim, panes } = structure(r, signs)
+  let grouped: T.BufferGeometry | undefined
   const shade = shadowBatch(r),
     grit = debris(r, signs)
   const [map, sprig, movements] = await baked
@@ -153,6 +154,9 @@ export async function buildTemplate(r: Room, signs: Signs, compact = false, seed
     get map() {
       return lighting.value
     },
+    get poolSurfaces() {
+      return (grouped ??= poolGroups(shell))
+    },
     get compactLighting() {
       return compact
     },
@@ -178,6 +182,7 @@ export async function buildTemplate(r: Room, signs: Signs, compact = false, seed
       r.models.length > 0 ||
       r.rects.some((f) => f.m.metal > 0.4 || f.m.rough < 0.38),
     dispose() {
+      grouped?.dispose()
       for (const g of [shell, trim, panes, shade, grit, ...movements]) g.dispose()
       disposed = true
       swing.texture?.dispose()
@@ -585,6 +590,28 @@ export class Plate {
       this.energy[i].multiplyScalar(fade)
     }
   }
+  private poolPrograms?: T.ShaderMaterial[]
+  poolPass(active: boolean) {
+    if (!active) {
+      this.base.material = this.shader
+      this.base.geometry = this.data.shell
+      return
+    }
+    const specialized = (style: number) =>
+      this.register(
+        new T.ShaderMaterial({
+          glslVersion: T.GLSL3,
+          side: T.DoubleSide,
+          uniforms: this.shader.uniforms,
+          defines: { POOL_MATERIAL: style },
+          vertexShader,
+          fragmentShader,
+        }),
+      )
+    this.poolPrograms ??= [this.shader, specialized(STYLE.tile), specialized(STYLE.water)]
+    this.base.material = this.poolPrograms
+    this.base.geometry = this.data.poolSurfaces
+  }
   private reflected?: T.ShaderMaterial
   // A dedicated mirrored program lets the compiler remove ray marching,
   // secondary reflections and highlight searches. Share every uniform.
@@ -624,6 +651,8 @@ export class Plate {
     this.sky?.release()
     this.dropGPU()
     this.shader.dispose()
+    if (this.poolPrograms)
+      for (const material of this.poolPrograms) if (material !== this.shader) material.dispose()
     this.reflected?.dispose()
     this.glazing?.dispose()
     this.scene.removeFromParent()

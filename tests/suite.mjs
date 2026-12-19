@@ -26,6 +26,7 @@ const cases = [
   'panels',
   'solar',
   'secondary',
+  'basin',
   'sampling',
   'coverage',
   'air',

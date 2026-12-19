@@ -275,6 +275,33 @@ export function structure(r: Room, signs: Signs) {
   for (const t of r.tubes) (t.r < 0.04 ? trim : batch).tube(t)
   return { shell: batch.finish(), trim: trim.finish(), panes: panes.finish() }
 }
+// The room stays in one batch for shadows, probes, small targets and
+// mirrors. At high resolutions we can reuse its vertices and group the
+// pool's tile and water indices by material. No second vertex upload.
+export function poolGroups(shell: T.BufferGeometry) {
+  const groups: number[][] = [[], [], []]
+  const index = shell.getIndex()!
+  const response = shell.getAttribute('response')
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i)
+    const style = response.getX(a)
+    const which = style === STYLE.tile ? 1 : style === STYLE.water ? 2 : 0
+    groups[which].push(a, index.getX(i + 1), index.getX(i + 2))
+  }
+  const surface = new T.BufferGeometry()
+  for (const [name, a] of Object.entries(shell.attributes)) surface.setAttribute(name, a)
+  const indices = new (index.array instanceof Uint32Array ? Uint32Array : Uint16Array)(index.count)
+  let start = 0
+  for (const [material, faces] of groups.entries()) {
+    if (!faces.length) continue
+    indices.set(faces, start)
+    surface.addGroup(start, faces.length, material)
+    start += faces.length
+  }
+  surface.setIndex(new T.BufferAttribute(indices, 1))
+  surface.boundingSphere = shell.boundingSphere
+  return surface
+}
 export function debris(r: Room, signs: Signs) {
   const batch = new Batch()
   const rng = random(r.seed ^ 87)
