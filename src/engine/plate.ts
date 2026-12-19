@@ -394,6 +394,8 @@ export class Plate {
       uRange: 36,
       uHaze: this.haze,
       uWorldRoom: this.inv,
+      // Keep the pile and seams attached to the floor when the origin moves.
+      uRoll: new T.Vector2(x - 16 * Math.round(x / 16), z - 16 * Math.round(z / 16)).multiplyScalar(SIZE),
       uLocalSun: sun,
       uSun: this.sun,
       uDay: this.day,

@@ -50,12 +50,14 @@ node tests/scattering.mjs
 node tests/skies.mjs
 node tests/meadow.mjs
 node tests/doors.mjs
+node tests/origin.mjs
 node tests/portals.mjs
 node tests/sills.mjs
 node tests/wakes.mjs
 node tests/incidents.mjs
 node tests/encounters.mjs
 DEFEND=1 node tests/encounters.mjs
+node tests/hunters.mjs
 node tests/hunt.mjs
 node tests/restart.mjs
 node tests/recovery.mjs
@@ -76,6 +78,7 @@ The HDR test uses a simulated display capability with actual WebGPU readback. On
 - Run `node tests/passes.mjs` to time individual render passes with WebGL timer queries. The default resolution is 3840 × 2160. The test requires the timer-query extension.
 - Run `node tests/visual.mjs dry-hall,2.122,7.63,0.923,-0.167` to save a camera view. The optional arguments after the room are x, z, yaw, pitch, eye height, flashlight and bounced light. Angles are in radians.
 - Run `ROOMS=256 LEVEL=3 node tests/stream.mjs` to drive a long walk through the renderer. Run `ROUTES=125 node --import tsx --test tests/receiver.test.ts` to walk between objectives across many seeds.
+- Run `node tests/origin.mjs` to compare the same four views and camera motions near the start and 30.72 km away. It also steps across a change in rendering coordinates and back on Phone and High. Use `DISTANT=1 node tests/portals.mjs` to enter and leave all eight outdoor areas from the distant location. The `LEVEL=0 FAIL=1` options exercise compact assets and the retry path for a failed download.
 - Run `node tests/journey.mjs` to test a whole trip through the game loop on a fixed map. The pilot follows the radio with simulated movement and look controls. It lives with the normal hunters and collision rules. Use `BONUS=1 LEVEL=3 node tests/journey.mjs` for the eight master reels and the street ending. Rendering samples every ninth simulation tick by default, so this measures gameplay and streaming, not frame rate.
 - Run `node tests/atlas.mjs` to capture two interior views of every accepted plan. Set `DOORWAYS=1` to inspect two entrances instead. `FIRST` and `END` select a half-open range. Use `STRIDE=32` to revisit the same architectural family in each set. Images and statistics go to `.work/`. These views intentionally omit adjacent sections. Very dark entrances also get a second exposure with the flashlight on to check that the player can see the way through.
 - Run `FULL_DECODE=1 npm test` to decode every release lightmap, regenerate each compact layout in memory and compare all its pixels. The regular tests check all digests and dimensions and decode a sample of the compact maps.

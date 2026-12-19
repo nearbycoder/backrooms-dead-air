@@ -39,42 +39,47 @@ try {
         Object.keys((await import('/src/world/outside/catalog.ts')).builders),
       )),
     )
+  const origin = process.env.DISTANT ? [1024, -768] : [1, 0]
+  const home = origin.join(',')
   for (const id of sites) {
-    const start = await page.evaluate(async (id) => {
-      const { doorAt } = await import('/src/world/outside/destinations.ts')
-      const { Atlas } = await import('/src/world/atlas.ts')
-      const { Physics } = await import('/src/game/physics.ts')
-      const { beside } = await import('/src/game/records.ts')
-      const { snapshot } = await import('/src/game/save.ts')
-      let door
-      const g = game,
-        s = snapshot(g)
-      for (let seed = 1; seed < 3000; seed++) {
-        door = doorAt(seed, 1, 0)
-        if (door.id !== id) continue
-        const a = new Atlas(seed),
-          phys = new Physics(a)
-        phys.inStore = false
-        let free = true
-        for (let n = 1; n <= 36; n++) {
-          const at = beside(door, n * 0.1)
-          if (!phys.free(at.x, at.z, 0)) {
-            free = false
+    const start = await page.evaluate(
+      async ([id, x, z]) => {
+        const { doorAt } = await import('/src/world/outside/destinations.ts')
+        const { Atlas } = await import('/src/world/atlas.ts')
+        const { Physics } = await import('/src/game/physics.ts')
+        const { beside } = await import('/src/game/records.ts')
+        const { snapshot } = await import('/src/game/save.ts')
+        let door
+        const g = game,
+          s = snapshot(g)
+        for (let seed = 1; seed < 3000; seed++) {
+          door = doorAt(seed, x, z)
+          if (door?.id !== id) continue
+          const a = new Atlas(seed),
+            phys = new Physics(a)
+          phys.inStore = false
+          let free = true
+          for (let n = 1; n <= 36; n++) {
+            const at = beside(door, n * 0.1)
+            if (!phys.free(at.x, at.z, 0)) {
+              free = false
+              break
+            }
+          }
+          if (free) {
+            s.seed = seed
             break
           }
         }
-        if (free) {
-          s.seed = seed
-          break
-        }
-      }
-      if (door.id !== id) throw Error('No approach')
-      Object.assign(s, { time: 12, elapsed: 6, outside: undefined, tracking: false, enemy: undefined })
-      Object.assign(s.player, beside(door, 3.48), { yaw: door.a, pitch: -0.062, torch: false })
-      await g.begin(() => {}, s)
-      g.messageEnd = 0
-      return [g.current.room.id, g.current.door?.id, g.seed, g.player.x, g.player.z]
-    }, id)
+        if (door?.id !== id) throw Error('No approach')
+        Object.assign(s, { time: 12, elapsed: 6, outside: undefined, tracking: false, enemy: undefined })
+        Object.assign(s.player, beside(door, 3.48), { yaw: door.a, pitch: -0.062, torch: false })
+        await g.begin(() => {}, s)
+        g.messageEnd = 0
+        return [g.current.room.id, g.current.door?.id, g.seed, g.player.x, g.player.z]
+      },
+      [id, ...origin],
+    )
     console.log('approach', start)
     assert.equal(start[1], id)
     if (id === 'last-fill' && process.env.FAIL) {
@@ -95,7 +100,7 @@ try {
         game.world.free(game.player.x, game.player.z, game.player.y),
       ])
       console.log('after refusal', safe)
-      assert.deepEqual(safe, ['1,0', true, true])
+      assert.deepEqual(safe, [home, true, true])
       await page.waitForFunction(() => !!game.crossings.view?.dest, null, { timeout: 11000 })
     }
     if (!process.env.SLOW) {
@@ -211,7 +216,7 @@ try {
     })
     console.log('returned', returned)
     assert.ok(retained, 'destination or props reloaded during crossing')
-    assert.equal(returned[0], '1,0')
+    assert.equal(returned[0], home)
     assert.equal(returned[1], true)
     assert.ok(Math.hypot(returned[2] - start[3], returned[3] - start[4]) <= 3.41)
     assert.equal(errors.length, 0)

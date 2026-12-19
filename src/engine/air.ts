@@ -66,8 +66,8 @@ export class Air {
       key += '/' + p.scene.id + ':' + p.data.map.id + ':' + p.shader.uniforms.uDoorFrame.value
     }
     if (!spots.length) return null
-    if (key === this.signature) return this.atlas.texture
     this.center.set(active.scene.position.x, active.scene.position.z)
+    if (key === this.signature) return this.atlas.texture
     const clear = gl.getClearColor(new T.Color()),
       alpha = gl.getClearAlpha()
     const previous = gl.getRenderTarget(),

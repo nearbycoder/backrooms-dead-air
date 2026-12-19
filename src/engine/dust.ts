@@ -14,6 +14,7 @@ uniform sampler2D shaftDepth;
 uniform sampler2D beamDepth;
 uniform vec3 solar;
 uniform vec3 center;
+uniform vec2 phase;
 uniform float time;
 uniform float scale;
 uniform bool flash;
@@ -28,6 +29,7 @@ void main(){
     if(snow){
         drift=vec3(.53*sin(t*2.+position.y)+time*(.16+.143*position.z),-time*(.627+position.z*.528),.363*cos(t*3.52)-time*.199);
     }
+    drift.xz-=phase;
     vec3 v=mod(position*extent+drift-cameraPosition+extent*.5,extent)-extent*.5;
     vec3 wp=v+cameraPosition;
     vec4 clip=projectionMatrix*viewMatrix*vec4(wp,1.);
@@ -90,6 +92,7 @@ export class Dust {
         day: false,
         flash: false,
         center: new T.Vector3(),
+        phase: new T.Vector2(),
         snow: false,
         reach: 12,
         time: 0,
@@ -115,6 +118,8 @@ export class Dust {
       Math.round(count * (snow ? [0.22, 0.43, 0.64, 0.88, 1, 1] : [0, 0.21, 0.45, 0.61, 0.87, 1])[g.level]),
     )
     u.reach.value = sun?.room.spec.exterior ? 43 : 12
+    const period = snow ? 29 : 14
+    u.phase.value.set(g.origin.offset.x % period, g.origin.offset.z % period)
     u.snow.value = snow
     u.time.value = time
     u.flash.value = flash

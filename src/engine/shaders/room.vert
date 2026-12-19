@@ -88,5 +88,5 @@ void main(){
         }
         vIrradiance=max(vec3(0.),vIrradiance);
     }
-    gl_Position=projectionMatrix*viewMatrix*world;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(vertex,1.);
 }

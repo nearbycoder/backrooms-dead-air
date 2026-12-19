@@ -77,5 +77,5 @@ void main(){
     vSurface=vec4(4.,2.311,.875,.0);
     vResponse=vec4(49.,0.,0.,0.);
     vDirect=vIrradiance=vec3(0.);
-    gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(vLocal,1.);
 }

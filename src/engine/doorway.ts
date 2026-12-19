@@ -168,6 +168,11 @@ export class Doorway {
     }
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
     this.nested?.render(fx, c)
+    e.origin.draw(c, this.scene, this.layers.keys(), () => this.draw(fx, close, p))
+  }
+  private draw(fx: RenderFX, close: boolean, p: Plate) {
+    const { engine: e, camera: c } = this
+    const u = this.shader.uniforms
     const flashlight = fx.torch && close
     if (flashlight) e.torch(fx.bounce, c, this.scene, p, this.layers.keys())
     // Keep adjacent passages visible through the frame. Move their meshes
@@ -177,7 +182,7 @@ export class Doorway {
       if (part === p) part.scene.visible = true
       if (!part.scene.visible) continue
       props.update(fx.time, false, e.level < 2)
-      if (part === p || e.level >= 2) e.sunlight(part)
+      if (part === p || e.level >= 2) e.sunlight(part, this.layers.keys())
       part.sky?.prepare(e.gl, fx.time, e.level)
       part.set({
         uTime: fx.time,

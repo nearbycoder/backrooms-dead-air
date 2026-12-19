@@ -98,6 +98,7 @@ uniform mat4 uMotionMatrix;
 uniform mat4 uMirrorMatrix;
 uniform mat4 uTorchMatrix;
 uniform mat4 uWorldRoom;
+uniform vec2 uRoll;
 uniform vec3 uLocalSun;
 const float PI=3.141592654;
 float sat(float v){return clamp(v,0.,1.);}
@@ -307,7 +308,7 @@ void main(){
         outColor=vec4(glass*glassNoise*(glass.r+glass.g+glass.b<.23?.8:2.61),1.);
         return;
     }
-    if(vSurface.x<.01&&baseN.y>.96){tex=vP.xz;projected=V.xz;}
+    if(vSurface.x<.01&&baseN.y>.96){tex=(transpose(mat3(uWorldRoom))*vLocal).xz+uRoll;projected=V.xz;}
     bool actor=uMobileProp&&vMap.x< -1.5;
     if(actor)tex=vUv;
     float variation=actor?0.:uSeed*step(.1,vSurface.x);

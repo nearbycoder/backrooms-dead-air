@@ -1,7 +1,8 @@
 import { timing } from './calibration'
 import { Air } from './air'
 import { FixtureShadows } from './fixture-shadows'
-import { Traces } from './traces'
+import { DrawOrigin } from './origin'
+import { Traces, sleepingWaves } from './traces'
 import { BeamBlockers } from './occlusion'
 import { ExtendedDisplay } from './display'
 import { Dust } from './dust'
@@ -57,8 +58,7 @@ const shellDepth = new T.ShaderMaterial({
    float s=response.x;
    bool filled=uFilled&&s==9.&&position.y>=0.;
    keep=float(filled||s<9.||(s>=10.&&s<18.)||s==24.||(s>=26.&&s<29.)||(s>=31.&&s<36.)||s==37.||s==43.);
-   vec4 world=modelMatrix*vec4(position,1.);
-   gl_Position=projectionMatrix*viewMatrix*world;
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
  }`,
   fragmentShader: `in float keep;out vec4 color;
  void main(){if(keep<.99999)discard;color=vec4(0);}`,
@@ -118,6 +118,10 @@ export class Engine {
   monitors = new Monitors()
   dust = new Dust()
   traces = new Traces()
+  readonly origin = new DrawOrigin()
+  private worldGrid = new T.Vector3()
+  private localWaves = sleepingWaves()
+  private localBreaker = new T.Vector4()
   breaker = new T.Vector4(0, 0, 0, 0)
   hdr: boolean
   readonly supportsCoverage: boolean
@@ -498,8 +502,11 @@ export class Engine {
       // shadow of a cable cannot swim on the ground after a cache refresh.
       const m = cam.matrixWorldInverse.elements,
         step = (2 * size) / this.motion.width
-      const x = m[12] - Math.round(m[12] / step) * step
-      const y = m[13] - Math.round(m[13] / step) * step
+      const o = this.origin.offset
+      const tx = m[12] - m[0] * o.x - m[8] * o.z
+      const ty = m[13] - m[1] * o.x - m[9] * o.z
+      const x = tx - Math.round(tx / step) * step
+      const y = ty - Math.round(ty / step) * step
       cam.translateX(x)
       cam.translateY(y)
       cam.updateMatrixWorld()
@@ -508,18 +515,20 @@ export class Engine {
     if (follow && p.room.spec.exterior) cam.layers.set(0)
     return cam
   }
-  sunlight(p: Plate) {
+  sunlight(p: Plate, neighbors: Iterable<Plate> = this.plates.values()) {
     if (!p.room.spec.sun || (p.sunTarget && p.sunJoined === p.room.context.length)) return
     const joined: Plate[] = []
-    for (const context of p.room.context)
-      for (const other of this.plates.values()) {
-        if (
-          other.room.id === context.id &&
-          other.place.x === p.place.x + context.x &&
-          other.place.z === p.place.z + context.z
-        )
-          joined.push(other)
-      }
+    // An outdoor/elevator view has its own neighbors and coordinate frame.
+    if (p.room.context.length)
+      for (const other of neighbors)
+        for (const context of p.room.context) {
+          if (
+            other.room.id === context.id &&
+            other.place.x === p.place.x + context.x &&
+            other.place.z === p.place.z + context.z
+          )
+            joined.push(other)
+        }
     if (p.sunTarget && p.sunJoined === joined.length) return
     p.sunJoined = joined.length
     const cam = this.setupSun(p)
@@ -602,7 +611,11 @@ export class Engine {
     scene.overrideMaterial = null
     if (this.q.bounce > 0 && bounce) {
       this.gridOrigin.copy(cam.position).addScaledVector(cam.getWorldDirection(new T.Vector3()), 3.46)
-      const uBlockCount = this.blockers.gather(plates, this.gridOrigin, this.q.bounce)
+      const uBlockCount = this.blockers.gather(
+        plates,
+        this.worldGrid.copy(this.gridOrigin).add(this.origin.offset),
+        this.q.bounce,
+      )
       this.gi.set({ uBlockCount, uDepth: rt.depthTexture, uColor: rt.texture, uSamples: this.q.bounce })
       this.gi.draw(gl, this.grid)
     }
@@ -813,7 +826,19 @@ export class Engine {
       }
     }
     this.frame++
+    this.origin.draw(this.camera, this.scene, this.plates.values(), () => this.draw(p, fx))
+  }
+  private draw(p: Plate, fx: RenderFX) {
     const { gl, camera, q } = this
+    const { x, z } = this.origin.offset
+    const blackout = this.localBreaker.copy(this.breaker)
+    blackout.x -= x
+    blackout.y -= z
+    for (let i = 0; i < this.localWaves.length; i++) {
+      const drop = this.localWaves[i].copy(this.traces.waves[i])
+      drop.x -= x
+      drop.y -= z
+    }
     gl.info.reset()
     camera.updateMatrixWorld()
     this.dust.points.visible = false
@@ -831,8 +856,8 @@ export class Engine {
     p.sky?.prepare(gl, fx.time, this.level)
     this.all({
       uPass: 0,
-      uBreaker: this.breaker,
-      uWakes: this.traces.waves,
+      uBreaker: blackout,
+      uWakes: this.localWaves,
       uPlayback: this.projector.texture,
       uTime: fx.time,
       uLevel: this.level,
@@ -877,7 +902,7 @@ export class Engine {
       uHasAir: !!air,
       uVolumeCenter: this.atmosphere.center,
       uAirFlicker: fx.flicker,
-      uBlackout: this.breaker,
+      uBlackout: blackout,
       uPane: sun?.sunPane ?? p.sunPane,
       uPane2: other?.sunPane ?? p.sunPane,
       uHDR: this.display.ready,

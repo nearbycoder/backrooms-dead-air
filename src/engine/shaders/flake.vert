@@ -51,5 +51,5 @@ void main(){
     vec3 bounced=texelFetch(uBake,p+(textureSize(uBake,0).x>=1280?ivec2(512,0):ivec2(0,textureSize(uBake,0).y/2)),0).rgb;
     vDirect=4.*direct*direct*(1.12+.74*vLocalN.y);
     vIrradiance=vDirect+4.*bounced*bounced*uBounce;
-    gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(vLocal,1.);
 }

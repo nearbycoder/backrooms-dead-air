@@ -36,6 +36,7 @@ const cases = [
   'skies',
   'meadow',
   'doors',
+  'origin',
   'wakes',
   'incidents',
   'sills',

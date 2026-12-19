@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type { Player } from '../game/player'
+import { originStride } from './origin'
 import { clamp } from '../world/math'
 
 // Uniforms are newest first so a low-cost device can read just three waves.
@@ -94,7 +95,20 @@ export class Traces {
     if (!snow && (time - this.lastWet > 8 || Math.abs(p.y) > 0.001)) return
     if (snow && Math.abs(p.y) > 0.001) return
     this.last = time
-    this.matrix.makeRotationY(p.yaw - side * 0.112).setPosition(x, p.y + 0.001, z)
+    // Instance translations are floats. Keep old and new prints together
+    // in the same small coordinate frame, even on a long straight walk.
+    const anchor = this.prints.position
+    const ox = Math.round(x / originStride) * originStride
+    const oz = Math.round(z / originStride) * originStride
+    if (anchor.x !== ox || anchor.z !== oz) {
+      const data = this.prints.instanceMatrix.array
+      for (let i = 0; i < this.prints.count; i++) {
+        data[16 * i + 12] += anchor.x - ox
+        data[16 * i + 14] += anchor.z - oz
+      }
+      anchor.set(ox, 0, oz)
+    }
+    this.matrix.makeRotationY(p.yaw - side * 0.112).setPosition(x - ox, p.y + 0.001, z - oz)
     this.prints.setMatrixAt(this.next, this.matrix)
     this.tread.setXYZ(this.next, time, side, snow ? 1 : -clamp(1 - (time - this.lastWet) / 8))
     this.tread.needsUpdate = this.prints.instanceMatrix.needsUpdate = true

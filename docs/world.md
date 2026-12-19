@@ -21,6 +21,12 @@ The first few sections keep the palette of the entry hall. Beyond them, [distric
 
 ![A hotel atrium with stairs and balconies, captured in the game](../public/media/hotel.webp)
 
+### Rendering long walks
+
+A 32-bit coordinate near 24 km has almost 2 mm between representable positions. From very close to a wall, a tiny turn could displace its edge by several pixels. The map, collision system and saves use JavaScript's double precision. Just before submitting geometry to WebGL, the [renderer shifts the view](../src/engine/origin.ts) to a nearby origin on a 96 m grid. This keeps both horizontal coordinates of the camera within 48 m of zero.
+
+Shadow projections, reflection probes, water ripples, dust, hand-drawn marks and footprints use that same frame. Each live view through a doorway has its own origin. The renderer restores the full coordinates before the next interaction. The [distance test](../tests/origin.mjs) measures the difference in the displayed image after translating a scene and its camera by 30.72 km.
+
 ### What counts as one design
 
 The [plan builders](../src/world/annex/plans.ts) use 32 architectural families. Parameters change circulation, wall spans, columns, levels and openings. A separate pass adds the local finishes, lighting and furniture. A family recurs. A floor plan only enters the set of 2,048 once.
