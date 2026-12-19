@@ -143,7 +143,7 @@ export function pairLift(seed: number, section: string, pairs: Map<string, strin
       v = z + rng.sign() * (76 + rng.int(313))
     if (pairs.has(key(u, v))) continue
     const point = targetAt(seed, u, v, 'lift')
-    if (point && point.point.y < 1.99) {
+    if (point) {
       pairs.set(section, point.section)
       pairs.set(point.section, section)
       return point

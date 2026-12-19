@@ -116,15 +116,8 @@ function escalator(r: Room) {
       r.block(x + off, z - 3.017, 0.126, 6.053, 0, 3.63)
     }
   }
-  // There is one high landing, a mirror pair of flights and a door that faces a wall.
-  landing(r, 0, -7.463, 0)
-  const last = r.lifts.at(-1)!
-  last.y += 2.642
-  for (const f of r.rects)
-    if (Math.abs(f.p[2] + 7.463) < 0.3 && Math.abs(f.p[0]) < 1.35 && f.p[1] <= 2.641) f.p[1] += 2.642
-  const b = r.solids.at(-1)!
-  b.bottom += 2.642
-  b.top += 2.642
+  // Keep the casing, call button, sill and collision on the same floor.
+  landing(r, 0, -7.463, 0, 2.642)
   for (const s of [-1, 1]) rail(r, [s * 2.851, 2.642, -4.351], [s * 2.851, 2.642, -7.881], 0.917, 4)
 }
 function fountain(r: Room, n: number) {

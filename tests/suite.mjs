@@ -13,6 +13,7 @@ const cases = [
   'monitors',
   'deck',
   'lift',
+  'mezzanine',
   'platform',
   'return',
   'first-run',

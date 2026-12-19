@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { CAR, gap } from '../world/lift'
+import { CAR, gap, landingHeight } from '../world/lift'
 import { brass, dark, light, steel } from '../world/surfaces'
 import { mobileMaterial, parts } from './objects'
 import type { Plate } from './plate'
@@ -30,7 +30,7 @@ export class SlidingDoors {
     const at = plate.room.lifts[0]
     this.panel = new T.Mesh(geometry, m)
     this.panel.rotation.y = at.a
-    this.panel.position.set(at.x - 0.043 * Math.sin(at.a), 0, at.z - 0.043 * Math.cos(at.a))
+    this.panel.position.set(at.x - 0.043 * Math.sin(at.a), landingHeight(at), at.z - 0.043 * Math.cos(at.a))
     plate.scene.add(this.panel)
     if (plate.room.id === CAR) {
       const bulb = parts((r) => r.box(0, 0, 0, 0.022, 0.079, 0.028, light(0xf26d1b, 3.5, 0)))

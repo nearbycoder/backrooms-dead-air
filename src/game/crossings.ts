@@ -176,6 +176,11 @@ export function exchange(
   const ready = view.detach()
   view.dispose()
   g.stream.arrive(plate, away, ready)
+  // Preserve the eye offset and stair smoothing in the new vertical frame.
+  const dy = to.y - from.y
+  p.y += dy
+  p.rise += dy
+  p.eye += dy
   Object.assign(p, { x, z, yaw: p.yaw + angle, vx, vz })
   const reverse = new Doorway(g.engine, to)
   reverse.link = from

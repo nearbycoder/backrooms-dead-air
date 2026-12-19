@@ -6,9 +6,11 @@ import type { Passage } from './outside/destinations'
 
 export const CAR = 'service-car'
 export const gap = 1.798
+// Lift spots mark the call button. The doorway plane starts at the sill.
+export const landingHeight = (at: Spot) => at.y - 1.35
 export function liftDoor(at: Spot): Passage {
   const [dx, dz] = turn(0, -0.104, at.a)
-  return { id: CAR, x: at.x + dx, z: at.z + dz, y: 0, a: at.a }
+  return { id: CAR, x: at.x + dx, z: at.z + dz, y: landingHeight(at), a: at.a }
 }
 
 export function serviceCar() {

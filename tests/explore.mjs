@@ -7,9 +7,21 @@ try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = monitor(p)
   const photo = (name) => p.screenshot({ path: '.work/shots/run-' + name + '.jpg', quality: 92 })
+  if (process.env.SEED)
+    await p.addInitScript((seed) => {
+      const original = crypto.getRandomValues.bind(crypto)
+      crypto.getRandomValues = (a) => {
+        if (a instanceof Uint32Array && a.length === 1) {
+          a[0] = seed
+          return a
+        }
+        return original(a)
+      }
+    }, Number(process.env.SEED))
   await p.goto(local)
   await p.click('#play')
   await p.waitForSelector('#hud:not([hidden])')
+  console.log('Exploration seed', await p.evaluate(() => game.seed))
   await p.evaluate(() => {
     const g = window.game
     cancelAnimationFrame(g.frameId)
@@ -69,7 +81,7 @@ try {
     let t
     for (let i = 0; i < 320; i++) {
       const point = targetAt(g.seed, i + 3, 3, 'lift')
-      if (point && point.point.y < 1.9) {
+      if (point) {
         t = point
         break
       }
@@ -173,17 +185,30 @@ try {
     assert.equal(next[1], next[4])
     if (process.env.PHOTOS) await photo('tape-' + i)
   }
-  const end = await p.evaluate(async () => {
+  const end = await p.evaluate(async (upper) => {
     const g = game,
       p = g.player
     if (!g.exploration.called || g.fx.fade) throw Error('Phone did not give control back')
     const signal = g.exploration.target
     if (!['lift', 'return'].includes(signal?.kind)) throw Error('Lost the return signal')
-    const { findSignal } = await import('/src/game/records.ts')
+    const { findSignal, targetAt } = await import('/src/game/records.ts')
     // Exercise the last elevator trip even if the phone was closer to
     // the start than the nearest elevator.
-    const goal =
+    let goal =
       signal.kind === 'lift' ? signal : findSignal(g.seed, { x: 578.8, z: 374.18, y: 0 }, g.tapes, true)
+    if (upper) {
+      // A late call may lead back via the top of an escalator.
+      for (let i = 3; i <= 128 && goal.point.y < 2; i++)
+        for (let j = -24; j < 24; j++) {
+          const candidate = targetAt(g.seed, i, j, 'lift')
+          if (candidate?.point.y > 2) {
+            goal = candidate
+            break
+          }
+        }
+      if (goal.point.y < 2) throw Error('No mezzanine in sample area')
+    }
+    console.log('Returning from ' + goal.section + ' at height ' + goal.point.y)
     const at = await takeMe(goal, 1.28)
     if (at.kind !== 'lift') throw Error('Missing final lift ' + JSON.stringify(at))
     g.action('use')
@@ -198,8 +223,9 @@ try {
       if (yaw !== undefined) p.yaw = yaw
       step(2)
     }
-    return [signal.kind, g.lift.destination?.section]
-  })
+    return [signal.kind, g.lift.destination?.section, goal.point.y]
+  }, !!process.env.BONUS)
+  if (process.env.BONUS) assert.ok(end[2] > 3.99)
   assert.equal(end[1], '0,0')
   await p.waitForFunction(() => !!game.lift.view?.dest)
   await p.evaluate(() => {

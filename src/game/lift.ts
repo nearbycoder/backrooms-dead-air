@@ -173,7 +173,8 @@ export class Lift {
     const view = this.view!,
       doors = g.engine.plates.get(g.current.key)!.doors!
     const [x, z] = relative(view.door, p.x, p.z)
-    const near = Math.abs(x) < 1.077 && z < 0.692 && z > -0.27
+    const level = Math.abs(p.y - view.door.y) < 0.26
+    const near = level && Math.abs(x) < 1.077 && z < 0.692 && z > -0.27
     if (this.phase === 'moving') {
       const n = Math.min(6, Math.floor((this.time * 7) / ride))
       doors.indicator!.position.z = 0.62 + n * 0.047
@@ -205,7 +206,7 @@ export class Lift {
     }
     if (this.phase !== 'open') return
     const [, vz] = turn(p.vx, p.vz, -view.door.a)
-    if (z <= sill && z > -0.017 && Math.abs(x) < 0.662 && p.y < 0.26 && vz < -0.01) {
+    if (z <= sill && z > -0.017 && Math.abs(x) < 0.662 && level && vz < -0.01) {
       this.cross()
       return
     }

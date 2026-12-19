@@ -199,10 +199,10 @@ export function tapeTable(r: Room, x: number, z: number, a = 0) {
   // Reserve one of the baked visibility bits for the interactive tube.
   if (r.lamps.length > 31) r.lamps.unshift(r.lamps.pop()!)
 }
-export function landing(r: Room, x: number, z: number, a = 0) {
-  const t = (dx: number, y: number, dz: number) => add([x, 0, z], rot([dx, y, dz], a))
+export function landing(r: Room, x: number, z: number, a = 0, floor = 0) {
+  const t = (dx: number, y: number, dz: number) => add([x, floor, z], rot([dx, y, dz], a))
   const casing = steel(0x736d60, 0.55)
-  r.mass(x, 1.32, z, 2.46, 2.64, 0.44, casing, a)
+  r.mass(x, floor + 1.32, z, 2.46, 2.64, 0.44, casing, a)
   for (const s of [-1, 1]) {
     r.box(...t(s * 1.065, 1.18, 0.305), 0.314, 2.36, 0.17, casing, a)
     r.box(...t(s * 0.924, 1.174, 0.363), 0.054, 2.348, 0.108, dark, a)
@@ -215,7 +215,7 @@ export function landing(r: Room, x: number, z: number, a = 0) {
   r.box(...t(1.111, 1.39, 0.389), 0.139, 0.32, 0.043, dark, a)
   r.box(...t(1.111, 1.39, 0.416), 0.064, 0.034, 0.015, light(0xff6533, 2.3), a)
   const [dx, , dz] = t(0, 0, 0.42)
-  r.lifts.push(place(dx, dz, 1.35, a))
+  r.lifts.push(place(dx, dz, floor + 1.35, a))
 }
 export function payphone(r: Room, x: number, z: number, a = 0) {
   const t = (dx: number, y: number, dz: number) => add([x, 0, z], rot([dx, y, dz], a))
