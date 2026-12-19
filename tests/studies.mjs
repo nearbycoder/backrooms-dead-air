@@ -20,6 +20,16 @@ try {
     const errors = monitor(p),
       paths = []
     p.on('request', (r) => paths.push(new URL(r.url()).pathname))
+    if (width === 1440) {
+      await p.route(
+        /\.css(\?|$)/,
+        async (r) => {
+          await new Promise((resolve) => setTimeout(resolve, 240))
+          await r.continue()
+        },
+        { times: 1 },
+      )
+    }
     await p.goto(new URL('lighting/', local).href)
     const captured = async (id) => {
       await p.waitForSelector('#compare[data-ready=true][aria-busy=false][data-scene=' + id + ']')
@@ -43,6 +53,11 @@ try {
     await p.evaluate(() => document.fonts.ready)
     console.log(width, first.files[0], first.width)
     if (width === 1920) assert.deepEqual(first.files[0], [1920, 1080])
+    if (width === 1440)
+      assert.ok(
+        !paths.some((path) => /lobby-(on|off)\.webp/.test(path)),
+        'Oversized frame requested before layout',
+      )
     const shot = async (suffix) =>
       p.screenshot({ path: '.work/shots/studies-' + width + suffix + '.jpg', quality: 94, fullPage: true })
     await shot('')
@@ -67,6 +82,41 @@ try {
     assert.equal(await p.getAttribute('#expand', 'aria-pressed'), 'false')
     await captured('lobby')
     if ([1440, 1920, 390, 320].includes(width)) {
+      // Register the faults on a cold URL. A decoded image in Firefox's
+      // memory cache can serve a repeat visit without a network request.
+      if (width === 1440) {
+        await p.route(
+          /hall-on(-small)?\.webp/,
+          (route) => route.fulfill({ contentType: 'image/webp', body: 'broken' }),
+          { times: 1 },
+        )
+        await p.locator('#playlist button').nth(1).click()
+        await p.waitForSelector('#retry:visible')
+        const reload = p.waitForRequest(/hall-on(-small)?\.webp.*[&]retry=1/)
+        await p.click('#retry')
+        await reload
+        await captured('hall')
+        const field = /field-on(-small)?\.webp/
+        const hold = Promise.withResolvers()
+        await p.route(
+          field,
+          async (r) => {
+            await hold.promise
+            await r.continue()
+          },
+          { times: 1 },
+        )
+        const requested = p.waitForRequest(field)
+        const answered = p.waitForResponse(field)
+        await p.locator('#playlist button').last().click()
+        await requested
+        await p.locator('#playlist button').first().click()
+        await captured('lobby')
+        hold.resolve()
+        await (await answered).finished()
+        await p.waitForLoadState('networkidle')
+        await captured('lobby')
+      }
       const menuTop = () => p.locator('#playlist').evaluate((el) => el.getBoundingClientRect().top + scrollY)
       const start = await menuTop()
       let i = 0
@@ -81,32 +131,6 @@ try {
       await p.reload()
       await captured('relay')
       assert.ok(!paths.some((path) => /session-|three-|\/light\/|\.mp4/.test(path)))
-      if (width === 1440) {
-        await p.route(
-          /hall-on(-small)?\.webp/,
-          (route) => route.fulfill({ contentType: 'image/webp', body: 'broken' }),
-          { times: 1 },
-        )
-        await p.locator('#playlist button').nth(1).click()
-        await p.waitForSelector('#retry:visible')
-        const reload = p.waitForRequest(/hall-on(-small)?\.webp.*[&]retry=1/)
-        await p.click('#retry')
-        await reload
-        await captured('hall')
-        await p.route(
-          /field-on(-small)?\.webp/,
-          async (r) => {
-            await new Promise((resolve) => setTimeout(resolve, 450))
-            await r.continue()
-          },
-          { times: 1 },
-        )
-        await p.locator('#playlist button').last().click()
-        await p.locator('#playlist button').first().click()
-        await captured('lobby')
-        await p.waitForLoadState('networkidle')
-        await captured('lobby')
-      }
       await p.click('.play')
       await p.waitForSelector('#play')
     }

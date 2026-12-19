@@ -108,7 +108,6 @@ function slide() {
     wipe.value + '% ' + choice.before + ', ' + (100 - wipe.valueAsNumber) + '% ' + choice.after,
   )
 }
-wipe.oninput = slide
 
 // Firefox may keep a damaged HTTP 200 response in the image cache.
 // Give only that file a new URL on its next attempt.
@@ -188,7 +187,6 @@ function route() {
   )
   if (active !== i) void select(i)
 }
-retry.onclick = () => void select(active)
 let expanded = false
 function magnify() {
   expanded = !expanded
@@ -199,28 +197,41 @@ function magnify() {
   expand.querySelector('span')!.textContent = expanded ? 'Close' : 'Expand'
   if (lowResolution !== compact()) void select(active)
 }
-expand.onclick = magnify
-window.addEventListener('hashchange', route)
-window.addEventListener('resize', () => {
-  if (lowResolution !== compact()) void select(active)
-})
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && expanded) {
-    magnify()
-    expand.focus()
-    return
-  }
-  if (e.target === wipe || e.metaKey || e.ctrlKey || e.altKey) return
-  const step =
-    e.key === 'ArrowRight' || e.key === 'ArrowDown'
-      ? 1
-      : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-        ? -1
-        : 0
-  if (!step || expanded) return
-  e.preventDefault()
-  const next = (active + step + studies.length) % studies.length
-  location.hash = studies[next].id
-  if (tabs.includes(document.activeElement as HTMLButtonElement)) tabs[next].focus()
-})
-route()
+function start() {
+  if (active !== -1) return
+  wipe.oninput = slide
+  retry.onclick = () => void select(active)
+  expand.onclick = magnify
+  window.addEventListener('hashchange', route)
+  window.addEventListener('resize', () => {
+    if (lowResolution !== compact()) void select(active)
+  })
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && expanded) {
+      magnify()
+      expand.focus()
+      return
+    }
+    if (e.target === wipe || e.metaKey || e.ctrlKey || e.altKey) return
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? -1
+          : 0
+    if (!step || expanded) return
+    e.preventDefault()
+    const next = (active + step + studies.length) % studies.length
+    location.hash = studies[next].id
+    if (tabs.includes(document.activeElement as HTMLButtonElement)) tabs[next].focus()
+  })
+  route()
+}
+
+// In WebKit the module can run before the stylesheet has arrived.
+// The unstyled viewer spans the viewport and would request larger files.
+const stylesheet = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')
+if (stylesheet && !stylesheet.sheet && document.readyState !== 'complete') {
+  stylesheet.addEventListener('load', start, { once: true })
+  window.addEventListener('load', start, { once: true })
+} else start()
