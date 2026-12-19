@@ -12,12 +12,21 @@ import { swings } from '../../src/world/stockroom'
 const dir = '.work/bake'
 fs.mkdirSync(dir, { recursive: true })
 fs.mkdirSync('public/light', { recursive: true })
-const flags = ['-std=c++20', '-O3', '-ffast-math', '-march=native', '-fopenmp']
-execFileSync(
-  process.env.CXX || 'c++',
-  [...flags, 'tools/bake/tracer.cpp', '-o', dir + '/trace-' + process.pid],
-  { stdio: 'inherit' },
-)
+// The tracer writes one uncompressed room at a time. Reuse that space
+// across the entire library. Only the keyed door poses are read again.
+const scratch = fs.mkdtempSync(dir + '/trace-')
+const executable = scratch + '/tracer'
+const base = scratch + '/scene'
+process.once('exit', () => fs.rmSync(scratch, { recursive: true, force: true }))
+let compiled = false
+function compile() {
+  if (compiled) return
+  const flags = ['-std=c++20', '-O3', '-ffast-math', '-march=native', '-fopenmp']
+  execFileSync(process.env.CXX || 'c++', [...flags, 'tools/bake/tracer.cpp', '-o', executable], {
+    stdio: 'inherit',
+  })
+  compiled = true
+}
 const spp = Number(process.env.SPP ?? 768),
   bounces = Number(process.env.BOUNCES ?? 5)
 const selected = process.argv.slice(2)
@@ -32,8 +41,7 @@ for (const id of queue) {
   const { data, width, height, sha } = exportScene(id)
   const old = times[id]
   const sweep = swings(id) ? swingInputs(id) : undefined
-  const base = dir + '/' + id,
-    out = 'public/light/' + id + '.webp'
+  const out = 'public/light/' + id + '.webp'
   if (
     old?.sha === sha &&
     old?.swing === sweep?.hash &&
@@ -47,16 +55,13 @@ for (const id of queue) {
   function run(data: string, label: string, digest: string) {
     const cache = dir + '/hinge-' + digest + '-' + spp + '-' + bounces + '.rgba'
     if (sweep && fs.existsSync(cache) && !process.env.FORCE) return fs.readFileSync(cache)
+    compile()
     fs.writeFileSync(base + '.room', data)
     process.stdout.write(label + ' ')
-    execFileSync(
-      dir + '/trace-' + process.pid,
-      [base + '.room', base + '.rgba', String(spp), String(bounces)],
-      {
-        env: { ...process.env, OMP_NUM_THREADS: process.env.OMP_NUM_THREADS ?? '20' },
-        stdio: 'inherit',
-      },
-    )
+    execFileSync(executable, [base + '.room', base + '.rgba', String(spp), String(bounces)], {
+      env: { ...process.env, OMP_NUM_THREADS: process.env.OMP_NUM_THREADS ?? '20' },
+      stdio: 'inherit',
+    })
     const bytes = fs.readFileSync(base + '.rgba')
     if (sweep) fs.writeFileSync(cache, bytes)
     return bytes
@@ -91,8 +96,8 @@ for (const id of queue) {
   fs.renameSync(tmp, out)
   if (fs.existsSync(manifest)) Object.assign(times, JSON.parse(fs.readFileSync(manifest, 'utf8')))
   times[id] = { samples: spp, bounces, sha, swing: sweep?.hash }
-  fs.writeFileSync(dir + '/index-' + process.pid + '.json', JSON.stringify(times, null, 2) + '\n')
-  fs.renameSync(dir + '/index-' + process.pid + '.json', manifest)
+  fs.writeFileSync(scratch + '/index.json', JSON.stringify(times, null, 2) + '\n')
+  fs.renameSync(scratch + '/index.json', manifest)
 }
 
 await packMobile(queue, times)
