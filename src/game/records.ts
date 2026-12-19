@@ -1,3 +1,4 @@
+import { channelAt } from '../world/channel/library'
 import { sites, siteIDs, landmarkCenter, bathIDs, bathZone } from '../world/sites'
 import { stock } from '../world/stockroom'
 import { doorAt } from '../world/outside/destinations'
@@ -18,13 +19,27 @@ wings.forEach((id, i) => (zoneOf[id] = districtOf(i)))
 for (const id of bathIDs) zoneOf[id] = bathZone(id)
 siteIDs.forEach((v, i) => (zoneOf[v] = sites[Math.floor(i / 9)].zone))
 export type Target = {
-  kind: 'tape' | 'phone' | 'lift' | 'reel' | 'postcard' | 'portal' | 'return' | 'counter' | 'street'
+  kind:
+    'tape' | 'phone' | 'lift' | 'reel' | 'postcard' | 'portal' | 'return' | 'counter' | 'street' | 'broadcast'
+  slot?: number
   section: string
   zone: Zone
   point: Spot
 }
 export function targetAt(seed: number, x: number, z: number, kind: Target['kind']): Target | undefined {
   const { name, turn } = identify(seed, x, z)
+  if (kind === 'broadcast') {
+    const c = channelAt(name)
+    return c
+      ? {
+          kind,
+          section: key(x, z),
+          zone: c.zone,
+          slot: c.slot,
+          point: globalSpot(x, z, turn * Math.PI * 0.5, c.mark),
+        }
+      : undefined
+  }
   const i = kind === 'tape' ? 0 : kind === 'phone' ? 1 : kind === 'lift' ? 2 : 3
   const p = directory[name]?.[i]
   if (!p?.length) return

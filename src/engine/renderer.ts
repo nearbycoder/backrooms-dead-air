@@ -1,7 +1,11 @@
+import { timing } from './calibration'
+import { Air } from './air'
+import { FixtureShadows } from './fixture-shadows'
 import { Traces } from './traces'
 import { BeamBlockers } from './occlusion'
 import { ExtendedDisplay } from './display'
 import { Dust } from './dust'
+import { Monitors } from './monitors'
 import { Projector } from './projector'
 import { furniture } from './props'
 import * as T from 'three'
@@ -9,7 +13,15 @@ import { Optics, FullPass, target, uniforms, type FrameFX } from './optics'
 import { type Placement, shadowMaterial, Plate, buildTemplate, type Template, type Maps } from './plate'
 import { Signs } from './signs'
 import { surfaces } from './textures'
-import { presets, qualitySize, initialLevel, Adaptive } from './quality'
+import {
+  presets,
+  coverageSamples,
+  qualitySize,
+  initialLevel,
+  startingTier,
+  stageSurfaces,
+  Adaptive,
+} from './quality'
 import bounce from './shaders/bounce.frag?raw'
 
 import { clamp, smooth } from '../world/math'
@@ -37,7 +49,7 @@ const shellDepth = new T.ShaderMaterial({
  out float keep;
  void main(){
    float s=response.x;
-   keep=float(s<9.||(s>=10.&&s<18.)||s==24.||(s>=26.&&s<29.)||(s>=31.&&s<36.)||s==37.);
+   keep=float(s<9.||(s>=10.&&s<18.)||s==24.||(s>=26.&&s<29.)||(s>=31.&&s<36.)||s==37.||s==43.);
    vec4 world=modelMatrix*vec4(position,1.);
    gl_Position=projectionMatrix*viewMatrix*world;
  }`,
@@ -88,19 +100,24 @@ export class Engine {
   surfaceJob = 0
   surfaceRevision = 0
   compact = false
+  private staged = false
+  private saveData = !!(navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
   get wantsCompact() {
-    return this.level < 2 || (this.auto && matchMedia('(pointer:coarse)').matches)
+    return this.level < 2 || (this.auto && (this.saveData || matchMedia('(pointer:coarse)').matches))
   }
   optics: Optics
   display: ExtendedDisplay
   projector = new Projector()
+  monitors = new Monitors()
   dust = new Dust()
   traces = new Traces()
   breaker = new T.Vector4(0, 0, 0, 0)
   hdr: boolean
+  readonly supportsCoverage: boolean
   auto = true
   level = initialLevel()
   adaptive = new Adaptive()
+  private fillTime?: number
   width = 1
   height = 1
   materials = new Set<T.ShaderMaterial>()
@@ -122,8 +139,27 @@ export class Engine {
   mirrorVP = new T.Matrix4()
   private waterPlane = new T.Vector4()
   private farCorner = new T.Vector4()
+  fixtureShadows = new FixtureShadows()
+  atmosphere = new Air()
   motion = target(768, 768, false, true)
   motionVP = new T.Matrix4()
+  motionBounds = new T.Vector4()
+  private caster = new T.Sphere()
+  // The shadow pass has already culled by camera, layer and visibility.
+  // Accumulate a conservative rectangle from exactly the submitted objects.
+  private collectCaster: T.Material['onBeforeRender'] = (_, __, ___, geometry, object) => {
+    const bounds = this.motionBounds
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere()
+    this.caster.copy(geometry.boundingSphere!).applyMatrix4(object.matrixWorld)
+    const v = this.caster.center.applyMatrix4(this.motionVP)
+    const margin = this.caster.radius / 9 + 8 / this.motion.width
+    bounds.set(
+      Math.min(bounds.x, v.x - margin),
+      Math.min(bounds.y, v.y - margin),
+      Math.max(bounds.z, v.x + margin),
+      Math.max(bounds.w, v.y + margin),
+    )
+  }
   private outdoorDepth = ''
   private outdoorCenter = new T.Vector3()
   lightCam = new T.OrthographicCamera(-16, 16, 16, -16, 0.05, 68)
@@ -147,6 +183,15 @@ export class Engine {
     gl.info.autoReset = false
     gl.outputColorSpace = T.SRGBColorSpace
     this.hdr = gl.extensions.has('EXT_color_buffer_float') || gl.extensions.has('EXT_color_buffer_half_float')
+    const context = gl.getContext() as WebGL2RenderingContext
+    const supported = (format: number) =>
+      Array.from(
+        context.getInternalformatParameter(context.RENDERBUFFER, format, context.SAMPLES) ?? [],
+      ).includes(4)
+    this.supportsCoverage =
+      gl.capabilities.maxSamples >= 4 &&
+      supported(this.hdr ? context.RGBA16F : context.RGBA8) &&
+      supported(context.DEPTH_COMPONENT24)
     this.display = new ExtendedDisplay(canvas)
     this.optics = new Optics(this.hdr)
     this.camera.layers.enable(1)
@@ -170,8 +215,20 @@ export class Engine {
     this.scene.background = new T.Color(0.035, 0.028, 0.013)
   }
   async init(update: (n: number) => void = () => {}, shop?: Placement, threshold?: Placement) {
-    const compact = (this.compact = this.wantsCompact)
-    const textures = surfaces(compact, update)
+    if (this.auto && this.fillTime === undefined) {
+      this.fillTime = timing(this.gl)
+      this.quality(-1)
+    }
+    const compact = this.wantsCompact
+    // Keep the requested geometry and baked illumination. Only stage
+    // the large scan arrays, and only for Auto on a slow cold start.
+    this.staged =
+      !compact &&
+      this.auto &&
+      !!shop &&
+      stageSurfaces(performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+    this.compact = compact || this.staged
+    const textures = surfaces(this.compact, update)
     this.signs ??= new Signs()
     // Download the opening scene and assemble its props during surface
     // decoding. A flaky threshold transfer can be retried at the doorway.
@@ -188,58 +245,79 @@ export class Engine {
     const present = (p: Plate) => this.detached.has(p) || this.plates.get(p.place.key) === p
     // Prioritize the active room and bound peak worker memory when changing
     // the slider in a large hall. Old meshes stay in use until replacements land.
-    const plates = [...this.plates.values(), ...this.detached].filter((p) => p.compact !== small)
+    const plates = [...this.plates.values(), ...this.detached].filter(
+      (p) => p.compact !== small || p.data.compactLighting !== small,
+    )
     plates.sort((a, b) => Number(b === this.active) - Number(a === this.active) || a.distance - b.distance)
     while (plates.length && generation === this.surfaceRevision) {
       const plate = plates.shift()!
       if (!present(plate)) continue
       const { place: p } = plate
+      const update = plate.data.changeLighting(small, () => this.wantsCompact === small).catch(() => {})
       try {
+        if (plate.compact === small) {
+          await update
+          continue
+        }
         const assets = await furniture(p.room.models, p.links ? p.seed : undefined, small)
         if (generation === this.surfaceRevision && present(plate)) plate.swapProps(assets, small)
         else assets.dispose()
       } catch {
         // Changing detail while offline is safe. Keep the last working mesh.
       }
+      await update
     }
   }
-  refreshMaterials() {
+  refreshMaterials(background = false) {
     if (!this.maps) return
     const small = this.wantsCompact,
       generation = ++this.surfaceRevision
     window.clearTimeout(this.surfaceJob)
     if (
       this.compact === small &&
-      [...this.plates.values(), ...this.detached].every((p) => p.compact === small)
+      [...this.plates.values(), ...this.detached].every(
+        (p) => p.compact === small && p.data.compactLighting === small,
+      )
     )
       return
     // Swiping through a row of settings should only start one transfer.
     this.surfaceJob = window.setTimeout(async () => {
       void this.refreshProps(small, generation)
       if (this.compact === small) return
+      let pending: Awaited<ReturnType<typeof surfaces>> | undefined
       try {
-        const next = await surfaces(small, () => {})
-        if (generation !== this.surfaceRevision) {
-          next.albedo.dispose()
-          next.normal.dispose()
-          return
-        }
+        const next = await surfaces(small, () => {}, background)
+        pending = next
+        // Keep the old arrays bound during both uploads. If a quality
+        // change wins this race the staged textures can be discarded.
+        if (background)
+          for (const layer of [next.normal, next.albedo]) {
+            await new Promise(requestAnimationFrame)
+            if (generation !== this.surfaceRevision) break
+            this.gl.initTexture(layer)
+          }
+        if (generation !== this.surfaceRevision) return
         this.maps.albedo.dispose()
         this.maps.normal.dispose()
         Object.assign(this.maps, next)
+        pending = undefined
         this.compact = small
         for (const plate of [...this.plates.values(), ...this.detached])
           plate.set({ uAlbedo: next.albedo, uNormal: next.normal })
       } catch {
         // The previous set stays usable if the user is temporarily offline.
+      } finally {
+        pending?.normal.dispose()
+        pending?.albedo.dispose()
       }
     }, 280)
   }
   quality(value: number) {
     const old = this.level
     this.auto = value < 0
-    this.level = this.auto ? initialLevel() : clamp(value, 0, presets.length - 1)
-    this.adaptive.clear()
+    const start = startingTier(initialLevel(), this.fillTime ?? 0)
+    this.level = this.auto ? start.level : clamp(value, 0, presets.length - 1)
+    this.adaptive.clear(this.auto ? start.reductions : 0)
     this.refreshMaterials()
     if (old !== this.level) for (const p of [...this.plates.values(), ...this.detached]) p.dropGPU()
     this.resize()
@@ -261,7 +339,17 @@ export class Engine {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     this.gl.setSize(width, height, false)
-    this.optics.resize(width, height)
+    this.optics.resize(
+      width,
+      height,
+      coverageSamples(
+        this.level,
+        width,
+        height,
+        this.supportsCoverage,
+        matchMedia('(pointer:coarse)').matches,
+      ),
+    )
     this.torchRT.setSize(this.q.torch, this.q.torch)
     if (!this.active?.room.spec.exterior) this.motion.setSize(this.q.torch, this.q.torch)
     this.mirror.setSize(
@@ -275,7 +363,7 @@ export class Engine {
     const id = p.room.id
     let promise = this.cache.get(id)
     if (!promise) {
-      promise = buildTemplate(p.room, this.signs!)
+      promise = buildTemplate(p.room, this.signs!, this.wantsCompact, p.seed)
       this.cache.set(id, promise)
       promise.catch(() => this.cache.delete(id))
     } else {
@@ -309,6 +397,8 @@ export class Engine {
     const plate = new Plate(p, data, this.maps, assets, small)
     this.detached.add(plate)
     if (small !== this.wantsCompact) this.refreshMaterials()
+    else if (data.compactLighting !== small)
+      void data.changeLighting(small, () => this.wantsCompact === small).catch(() => {})
     return plate
   }
   detach(plate: Plate) {
@@ -359,6 +449,7 @@ export class Engine {
     this.traces.clear()
     this.breaker.w = 0
     this.projector.clear()
+    this.monitors.dispose()
     for (const key of this.plates.keys()) this.remove(key)
     this.active = undefined
   }
@@ -385,11 +476,17 @@ export class Engine {
     cam.far = p.room.spec.exterior ? 202 : 68
     cam.left = cam.bottom = -size
     cam.right = cam.top = size
+    if (!follow && p.room.id === 'store') {
+      // The storefront sees a low sun. In the light's frame the entire
+      // floor, checkout and street occupy a thin strip around the horizon.
+      cam.bottom = -10.8
+      cam.top = 6.7
+    }
     cam.position.copy(center).addScaledVector(p.sun, p.room.spec.exterior ? 97 : 32)
     cam.lookAt(center)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    if (follow && p.room.spec.exterior) {
+    if (follow) {
       // Anchor the local light projection to the global texel lattice so the
       // shadow of a cable cannot swim on the ground after a cache refresh.
       const m = cam.matrixWorldInverse.elements,
@@ -460,10 +557,20 @@ export class Engine {
     } else this.outdoorDepth = ''
     const cam = this.setupSun(p, true)
     matrix(cam, this.motionVP)
+    const before = basicDepth.onBeforeRender
+    if (p.room.spec.exterior) this.motionBounds.set(-1, -1, 1, 1)
+    else {
+      this.motionBounds.set(1, 1, -1, -1)
+      basicDepth.onBeforeRender = this.collectCaster
+    }
     this.scene.overrideMaterial = basicDepth
     this.gl.setRenderTarget(this.motion)
-    this.gl.render(this.scene, cam)
-    this.scene.overrideMaterial = null
+    try {
+      this.gl.render(this.scene, cam)
+    } finally {
+      this.scene.overrideMaterial = null
+      basicDepth.onBeforeRender = before
+    }
   }
   torch(
     bounce: boolean,
@@ -500,12 +607,17 @@ export class Engine {
       return
     const rt = new T.WebGLCubeRenderTarget(this.q.probes, {
       type: this.hdr ? T.HalfFloatType : T.UnsignedByteType,
-      generateMipmaps: true,
+      // Do not build a mip chain for six uninitialized faces. CubeCamera
+      // will build it once, just after it has drawn the last face.
+      generateMipmaps: false,
       minFilter: T.LinearMipmapLinearFilter,
     })
-    const cube = new T.CubeCamera(0.09, 32, rt)
+    this.gl.initRenderTarget(rt)
+    rt.texture.generateMipmaps = true
+    const reach = p.room.spec.exterior ? 119 : 32
+    const cube = new T.CubeCamera(0.06, reach, rt)
     cube.position.copy(this.camera.position)
-    this.all({ uPass: 2, uFlash: 0 })
+    this.all({ uPass: 2, uFlash: 0, uProbeRange: reach })
     cube.update(this.gl, this.scene)
     if (again) {
       p.secondCube = rt
@@ -517,16 +629,18 @@ export class Engine {
       p.set({ uCube: rt.texture, uCubePower: 1 })
     }
     this.all({ uPass: 0 })
+    for (const room of this.plates.values())
+      if (room.scene.visible) room.set({ uProbeRange: room.room.spec.exterior ? 119 : 32 })
   }
-  private colorPass() {
-    const { gl, scene, camera } = this
+  private colorPass(camera = this.camera, pixels = this.width * this.height) {
+    const { gl, scene } = this
     // A depth prepass helps in dense interiors at large sizes. The cost of
     // resubmitting outdoor vegetation outweighs the fragments it rejects.
     const dense =
       this.active?.data.hasWet ||
       this.active?.room.spec.zone === 'store' ||
       this.active?.room.landmark !== undefined
-    if (!dense || this.active?.room.spec.exterior || this.width * this.height < 2_450_000) {
+    if (!dense || this.active?.room.spec.exterior || pixels < 2_450_000) {
       gl.render(scene, camera)
       return
     }
@@ -534,7 +648,13 @@ export class Engine {
       background = scene.background
     camera.layers.set(0)
     scene.overrideMaterial = shellDepth
+    // A mirrored target has a mip chain. Three updates it after every
+    // render, even this first render that writes depth only.
+    const buffer = gl.getRenderTarget()?.texture
+    const mips = buffer?.generateMipmaps
+    if (buffer && mips) buffer.generateMipmaps = false
     gl.render(scene, camera)
+    if (buffer && mips) buffer.generateMipmaps = true
     camera.layers.mask = mask
     scene.overrideMaterial = null
     // A color background forces a depth clear even when autoClear is false.
@@ -560,7 +680,7 @@ export class Engine {
     // everything under the floor before rasterization. The oblique projection
     // changes clip depth only. Keep the normal frustum at grazing angles.
     const basis = cam.matrixWorld.elements
-    const plane = this.waterPlane.set(basis[1], basis[5], basis[9], basis[13] - height - 0.003)
+    const plane = this.waterPlane.set(basis[1], basis[5], basis[9], basis[13] - height - 0.006)
     const corner = this.farCorner
       .set(Math.sign(plane.x), Math.sign(plane.y), 1, 1)
       .applyMatrix4(cam.projectionMatrixInverse)
@@ -576,8 +696,15 @@ export class Engine {
     }
     matrix(cam, vp)
     this.all({ uPass: 1, uMirror: null, uMirrorLine: height, uMirrorPower: 0 })
+    // Three allocates on first bind and after a resize. Defer mip
+    // generation until the mirrored color pass has filled the base.
+    destination.texture.generateMipmaps = false
     this.gl.setRenderTarget(destination)
-    this.gl.render(this.scene, cam)
+    destination.texture.generateMipmaps = true
+    // Only the oblique frustum guarantees that the depth pass cannot
+    // occlude the reflection with geometry below the water.
+    if (span > 0.045) this.colorPass(cam, destination.width * destination.height)
+    else this.gl.render(this.scene, cam)
   }
   reflections(near: Plate[]) {
     const planes: { height: number; rt: T.WebGLRenderTarget; vp: T.Matrix4 }[] = []
@@ -598,7 +725,14 @@ export class Engine {
       }
     }
     if (!planes.length) return
-    for (const { height, rt, vp } of planes) this.reflect(height, rt, vp)
+    const specialize = this.level >= 3 && this.mirror.width * this.mirror.height > 1760000
+    if (specialize) for (const plate of this.plates.values()) if (plate.scene.visible) plate.mirrorPass(true)
+    try {
+      for (const { height, rt, vp } of planes) this.reflect(height, rt, vp)
+    } finally {
+      if (specialize)
+        for (const plate of this.plates.values()) if (plate.scene.visible) plate.mirrorPass(false)
+    }
     for (const p of this.plates.values()) {
       if (!p.scene.visible) continue
       const line = p.room.spec.water ?? 0
@@ -672,8 +806,10 @@ export class Engine {
       other = suns[1],
       shadow = !!sun && (this.level > 0 || !!sun.room.spec.exterior)
     if (shadow) this.movingSun(sun)
+    if (this.hdr) this.fixtureShadows.render(gl, this.scene, near, camera, this.level)
     if (fx.torch) this.torch(fx.bounce)
     this.traces.update(fx.time, p.room.spec.exterior)
+    p.sky?.prepare(gl, fx.time, this.level)
     this.all({
       uPass: 0,
       uBreaker: this.breaker,
@@ -681,7 +817,6 @@ export class Engine {
       uPlayback: this.projector.texture,
       uTime: fx.time,
       uLevel: this.level,
-      uRange: q.distance,
       uFlash: 0,
       uBounce: Number(fx.bounce),
       uFlicker: fx.flicker,
@@ -691,23 +826,24 @@ export class Engine {
       uBounceGrid: fx.torch && q.bounce ? this.grid.texture : null,
       uGridOrigin: this.gridOrigin,
       uTorchGI: Number(q.bounce > 0),
+      uMotionBounds: this.motionBounds,
       uMotionDepth: shadow ? this.motion.depthTexture : null,
       uMotionMatrix: this.motionVP,
       uMotionMap: 0,
       uMirrorPower: 0,
     })
-    for (const plate of this.plates.values())
-      if (plate.room.landmark !== undefined) plate.set({ uRange: q.distance * 1.68 })
-    if (shadow)
+    if (shadow && this.motionBounds.x < this.motionBounds.z)
       for (const plate of suns)
         if (plate.sun.dot(sun.sun) > 0.995) plate.set({ uMotionMap: plate.room.spec.exterior ? 2 : 1 })
-    if (p.room.spec.exterior) p.set({ uRange: 164 })
-    const probe = near.find(
-      (plate) =>
-        plate.distance < 2.19 && (plate.data.hasWet || plate.room.spec.zone === 'store') && !plate.cube,
-    )
-    if (probe) this.capture(probe)
-    else if (p.data.hasWet || p.room.spec.zone === 'store') this.capture(p)
+    if (q.probes) {
+      const reflective = (plate: Plate) =>
+        plate.data.hasWet || plate.room.spec.zone === 'store' || (this.level >= 2 && plate.data.reflective)
+      const probe = near.find((plate) => plate.distance < 2.19 && !plate.cube && reflective(plate))
+      if (probe) this.capture(probe)
+      else if (reflective(p)) this.capture(p)
+    }
+    if (p.room.id === 'store') this.monitors.update(this, p, fx.time)
+    else if (this.monitors.map) this.monitors.dispose()
     this.all({ uFlash: Number(fx.torch) })
     if (q.mirror > 0) this.reflections(near)
     this.dust.illuminate(this, fx.time, fx.torch, sun)
@@ -716,7 +852,15 @@ export class Engine {
     if (show) this.projector.advance(gl, this.optics.scene, fx.time, this.level < 2)
     const strength = (plate?: Plate) =>
       plate ? plate.day.clone().multiplyScalar(1 - smooth((plate.distance - 5.52) / 3.48)) : this.zero
+    const air = this.level >= 2 ? this.atmosphere.update(gl, p, this.plates.values(), fx.bounce) : null
     this.optics.render(gl, camera, fx, {
+      uAir: air,
+      uHasAir: !!air,
+      uVolumeCenter: this.atmosphere.center,
+      uAirFlicker: fx.flicker,
+      uBlackout: this.breaker,
+      uPane: sun?.sunPane ?? p.sunPane,
+      uPane2: other?.sunPane ?? p.sunPane,
       uHDR: this.display.ready,
       uSunReach: p.room.spec.exterior ? 45 : 12,
       uHasSun: !!sun,
@@ -738,8 +882,13 @@ export class Engine {
       uSteps: q.volume,
     })
     if (this.display.ready) this.display.present()
+    if (this.staged) {
+      this.staged = false
+      this.refreshMaterials(true)
+    }
   }
   dispose() {
+    this.atmosphere.dispose()
     this.surfaceRevision++
     window.clearTimeout(this.surfaceJob)
     this.clear()
@@ -760,10 +909,12 @@ export class Engine {
     shellDepth.dispose()
     rsm.dispose()
     shadowMaterial.dispose()
+    this.fixtureShadows.dispose()
     this.display.stop()
     this.traces.dispose()
     this.dust.dispose()
     this.projector.dispose()
+    this.monitors.dispose()
     this.optics.dispose()
     this.gi.dispose()
     this.gl.dispose()

@@ -1,3 +1,4 @@
+import { shadowShapes } from './shapes'
 import { createHash } from 'node:crypto'
 import { layout, PROBE_X, PROBE_Y, type Room } from '../../src/world/room'
 import { linear, mul, type V } from '../../src/world/math'
@@ -33,13 +34,15 @@ export function exportScene(id: string, angle = 0) {
   const { width, height, rects } = layout(r)
   const atlas = new Map(rects.map((d) => [d.f, d]))
   const opaque = r.rects.filter((f) => f.trace || f.map)
+  opaque.push(...shadowShapes(r))
   // Joined rooms share geometry during transport, but only write to their
   // own charts. A vehicle in the yard can block sun inside the old pool.
   const lights = [...r.lamps]
   for (const side of r.context) {
     const other = generate(side.id)
     const translated = (p: V): V => [p[0] + 24 * side.x, p[1], p[2] + 24 * side.z]
-    for (const q of other.rects) if (q.trace) opaque.push({ ...q, p: translated(q.p) })
+    for (const q of [...other.rects, ...shadowShapes(other)])
+      if (q.trace) opaque.push({ ...q, p: translated(q.p) })
     for (const lamp of other.lamps) lights.push({ ...lamp, p: translated(lamp.p) })
   }
   const { sky, sun, daylight, glass } = r.spec
@@ -61,6 +64,7 @@ export function exportScene(id: string, angle = 0) {
         ...(glass ?? [0, 0, 0, 0]),
         opaque.length,
         lights.length,
+        scale,
       ].join(' '),
       ...opaque.map((f) => {
         const uv = atlas.get(f)

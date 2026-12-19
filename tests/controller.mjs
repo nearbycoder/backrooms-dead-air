@@ -72,7 +72,34 @@ try {
   assert.equal(await press(13), 'guide')
   assert.equal(await press(13), 'settings')
   assert.equal(await press(0), 'quality')
-  for (let i = 0; i < 3; i++) await press(15)
+  // The first input can block while the driver compiles a new variant.
+  // Losing animation frames must not turn one tap into two.
+  await p.evaluate(() => {
+    document.querySelector('#quality').addEventListener(
+      'input',
+      () => {
+        const end = performance.now() + 455
+        while (performance.now() < end) {}
+      },
+      { once: true },
+    )
+  })
+  for (const expected of ['Low', 'Balanced', 'High']) {
+    await press(15)
+    assert.equal(await p.innerText('#gpuName'), expected)
+  }
+  // A real hold can still reach the end of the scale.
+  await p.evaluate(async () => {
+    testPad.buttons[15].pressed = true
+    const start = performance.now()
+    while (document.querySelector('#gpuName').textContent !== 'Native' && performance.now() - start < 5000)
+      await new Promise(requestAnimationFrame)
+    testPad.buttons[15].pressed = false
+    await new Promise(requestAnimationFrame)
+  })
+  assert.equal(await p.innerText('#gpuName'), 'Native')
+  await press(14)
+  await press(14)
   assert.equal(await p.innerText('#gpuName'), 'High')
   await p.screenshot({ path: '.work/shots/controller-gpu.jpg' })
   await press(1)

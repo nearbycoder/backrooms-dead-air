@@ -189,12 +189,15 @@ export function prop(
 export function tapeTable(r: Room, x: number, z: number, a = 0) {
   prop(r, 'tvstand', x, z, a)
   const t = (dx: number, dy: number, dz: number) => add([x, 0.56, z], rot([dx, dy, dz], a))
-  r.model('crt', ...t(-0.214, 0, -0.027), a, 1, [0.86, 0.86, 0.86])
+  r.model('crt', ...t(-0.214, 0, -0.027), a, 1, [0.86, 0.86, 0.86]).station = 'tape'
   r.model('vcr', ...t(0.311, 0, 0), a, 3, [0.83, 0.83, 0.83])
   r.wire(t(-0.11, 0.06, -0.19), t(0.34, -0.46, -0.4), 0.12, 0.012)
   const [tx, ty, tz] = t(0.3, 0.115, 0.054)
   r.tapes.push(place(tx, tz, ty, a))
   r.area(t(0.02, 0.38, 0.23), rot([0.62, 0, 0], a), [0, 0.37, 0], 0x92e7fd, 3.4, false)
+  r.tapeLight = r.lamps[r.lamps.length - 1]
+  // Reserve one of the baked visibility bits for the interactive tube.
+  if (r.lamps.length > 31) r.lamps.unshift(r.lamps.pop()!)
 }
 export function landing(r: Room, x: number, z: number, a = 0) {
   const t = (dx: number, y: number, dz: number) => add([x, 0, z], rot([dx, y, dz], a))

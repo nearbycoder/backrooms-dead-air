@@ -79,6 +79,12 @@ export const finishes: Finish[] = [
       material(color, 'peel', 0.767, 0.934, 0.566, i === 1 ? STYLE.spruce : STYLE.pine),
     ),
   ),
+  ...[0x992320, 0x173148, 0xe6dfca, 0x477c79, 0x93959b, 0x282327, 0x732d36, 0x938779].map((c) =>
+    material(c, 'tile', 2.45, 0.242, 0.016, STYLE.enamel, 0.185),
+  ),
+  material(0x13232a, 'tile', 3.73, 0.116, 0.015, STYLE.autoGlass, 0.126),
+  ...[0xd3cfab, 0xbd1b0e, 0xcd6613].map((c) => material(c, 'tile', 2.1, 0.189, 0.014, STYLE.lens, 0.17)),
+  material(0xd4c9a9, 'tile', 1.7, 0.36, 0.021, STYLE.numberPlate),
 ]
 export type PackedMesh = { n: number; ic: number; v: number; i: number; data: DataView }
 export function decode(data: DataView, expected = 64): PackedMesh[] {
@@ -146,7 +152,7 @@ export async function loadModels(items: Model[], base = root, compact = false) {
 function loadPage(url: string, size: number, compact: boolean) {
   let page = loaded.get(url)
   if (!page) {
-    const ready = asset(url)
+    const ready = asset(url + (import.meta.env?.PROD ? '?model=' + import.meta.env.MESH_VERSION : ''))
       .then(async (body) => {
         let bytes = await body.arrayBuffer()
         if (new Uint8Array(bytes)[0] === 31) {

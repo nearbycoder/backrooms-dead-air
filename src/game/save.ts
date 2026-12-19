@@ -38,6 +38,7 @@ export function snapshot(g: Session) {
     atWork: !!e.ending,
     delivered: !!(e.ending?.extra && e.ending.returned),
     bonus: e.bonus,
+    broadcast: e.broadcast,
     pairs: [...e.pairs],
     marks: [...e.marks],
     hunt: { next: h.next, count: h.count, escaped: h.escaped, last: h.last },
@@ -152,6 +153,7 @@ export async function restore(g: Session, s: Save) {
   g.crossings.photos = new Set(s.photos)
   e.beyond = s.beyond ?? false
   e.bonus = s.bonus
+  e.broadcast = s.broadcast === true && !g.filming.album.complete
   e.tracking = s.tracking
   e.called = s.called ?? false
   e.lastHint = s.elapsed

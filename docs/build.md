@@ -26,6 +26,8 @@ node tests/site.mjs
 node tests/smoke.mjs
 node tests/stockroom.mjs
 node tests/swing.mjs
+node tests/monitors.mjs
+node tests/deck.mjs
 node tests/lift.mjs
 node tests/platform.mjs
 node tests/return.mjs
@@ -33,7 +35,19 @@ node tests/first-run.mjs
 node tests/mobile.mjs
 node tests/controller.mjs
 node tests/graphics.mjs
+node tests/staging.mjs
 node tests/lighting.mjs
+node tests/transport.mjs
+node tests/fixture-shadows.mjs
+node tests/panels.mjs
+node tests/solar.mjs
+node tests/secondary.mjs
+node tests/sampling.mjs
+node tests/coverage.mjs
+node tests/air.mjs
+node tests/scattering.mjs
+node tests/skies.mjs
+node tests/meadow.mjs
 node tests/doors.mjs
 node tests/portals.mjs
 node tests/sills.mjs
@@ -46,6 +60,8 @@ node tests/restart.mjs
 node tests/recovery.mjs
 node tests/resume.mjs
 node tests/survey.mjs
+node tests/channel.mjs
+MOBILE=1 node tests/channel.mjs
 node tests/audio.mjs
 node tests/payphone.mjs
 node tests/recordings.mjs
@@ -61,7 +77,8 @@ The HDR test uses a simulated display capability with actual WebGPU readback. On
 - Run `ROOMS=256 LEVEL=3 node tests/stream.mjs` to drive a long walk through the renderer. Run `ROUTES=125 node --import tsx --test tests/receiver.test.ts` to walk between objectives across many seeds.
 - Run `node tests/journey.mjs` to test a whole trip through the game loop on a fixed map. The pilot follows the radio with simulated movement and look controls. It lives with the normal hunters and collision rules. Use `BONUS=1 LEVEL=3 node tests/journey.mjs` for the eight master reels and the street ending. Rendering samples every ninth simulation tick by default, so this measures gameplay and streaming, not frame rate.
 - Run `node tests/atlas.mjs` to capture two interior views of every accepted plan. Set `DOORWAYS=1` to inspect two entrances instead. `FIRST` and `END` select a half-open range. Use `STRIDE=32` to revisit the same architectural family in each set. Images and statistics go to `.work/`. These views intentionally omit adjacent sections.
-- Run `FULL_DECODE=1 node --import tsx --test tests/lightmaps.test.ts` to decode all lightmaps during the consistency check.
+- Run `FULL_DECODE=1 npm test` to decode every release lightmap, regenerate each compact layout in memory and compare all its pixels. The regular tests check all digests and dimensions and decode a sample of the compact maps.
+- Run `CHANNEL_RUNS=10 node --import tsx --test tests/channel.test.ts` to walk to all 64 Channel 09 subjects on each of ten map seeds. Use `COMPLETE=1 npm run test:browser -- channel` to capture all scenes on desktop and touch layouts and test the saved pictures and calls.
 - Run `THROTTLE=10 node tests/startup.mjs` after a build to simulate a cold launch at 10 Mbit/s with 70 ms of latency. The startup, stream and atlas tests start isolated local servers as needed.
 - `SITE=https://nearbycoder.github.io/backrooms-dead-air/ node tests/site.mjs` checks the public URL. The smoke, mobile, first-run and startup tests accept the same override. The first-run test follows the radio using ordinary keyboard input, collects and plays a tape, reloads the page and checks the saved game. Deeper tests use development hooks that are excluded from the production bundle.
 
@@ -71,7 +88,7 @@ These steps are optional. Keep the existing files for projects that only change 
 
 ### Geometry and navigation
 
-[The Blender script](../tools/models/library.py) builds 64 variants per family. It exports indexed mesh pages and lower-detail alternatives. [The store packer](../tools/shop.ts) assembles just the models needed at startup. Development used Blender 4.5 in background mode.
+[The Blender script](../tools/models/library.py) builds 64 variants for each of 64 prop families. Of the 4,096 meshes, 3,776 also have compact versions. It exports indexed mesh pages and lower-detail alternatives. [The store packer](../tools/shop.ts) assembles just the models needed at startup. Development used Blender 4.5 in background mode.
 
 ```sh
 npm run models
@@ -81,7 +98,7 @@ node tools/models/sprig.mjs
 
 Pass a family to rebuild just those meshes, for example `npm run models -- chair`. The `--compact` argument limits the run to compact meshes. Set `BLEND_SAMPLE=1` to also save the sample collection in `.work/props.blend`. Create `.work/` first when starting from a fresh checkout.
 
-If the plan grammar changes, `npm run curate` searches for the accepted set of seed offsets and rewrites the variants file. This can change many downstream sections. After changing room geometry, run `npm run catalog` to refresh target positions, signs and portal masks. Then bake the lighting and run the tests.
+If the plan grammar changes, `npm run curate` searches for the accepted set of seed offsets and rewrites the variants file. This can change many downstream sections. If those plans or their dressing change, use `npm run stages` to select sites for the moving scenes. Review these locations in the renderer. After changing room geometry, run `npm run catalog` to refresh target positions, signs and portal masks. Then bake the lighting and run the tests.
 
 ### Light transport
 
@@ -96,9 +113,21 @@ The first command targets specific rooms. The second checks the full library. A 
 
 Use `npm run bake -- store threshold` after changing either side of the staff door. The two rooms share geometry in the tracer. Each has a closed-door base map and a separate lossless file in `public/light/hinge/` for the moving light. The tests check the input hashes, block addresses, filtering borders, neutral closed position and both directions of travel.
 
+A normal bake also regenerates stale compact files. To rebuild compact maps from complete full-resolution WebPs without running the tracer, use `npm run bake:compact`. The mobile manifest records the full map digest and the packing script version.
+
+The remaining lookup tables and volumes can be regenerated separately with Node.js.
+
+```sh
+npm run bake:finish
+npm run bake:water
+npm run bake:clouds
+```
+
+The first integrates the GGX response and packs the [panel lighting matrices](../public/licenses/ltc.txt) distributed with Three.js. Both tables go in `src/engine/data/`. The second writes two animated wave fields in `public/water/`. The third computes cloud density and direct and diffuse transmission for each sky in `public/sky/`. For a single destination use `npm run bake:clouds -- innings`. A change to a sun direction in [climate.ts](../src/world/outside/climate.ts) needs both the affected outdoor map and its cloud volume regenerated.
+
 ### Surface maps and cover
 
-The [material list](materials.md) links to the original CC0 scans. `node tools/materials.mjs` downloads and verifies them, then builds the texture arrays’ source images. It uses curl, Sharp and a local cache. Follow it with `node tools/compact.mjs`. `node tools/film.mjs` generates the graphic grain and print mask. The [cover artwork and prompt](art.md) are separate from the playable geometry.
+The [material list](materials.md) links to the original CC0 scans. `node tools/materials.mjs` downloads and verifies them, then builds the texture arrays’ source images. It uses curl, Sharp and a local cache. Run `node tools/tufts.mjs` to regenerate the carpet loops. Follow these steps with `node tools/compact.mjs`. `node tools/film.mjs` generates the graphic grain and print mask. The [cover artwork and prompt](art.md) are separate from the playable geometry.
 
 ### Sound and footage
 
@@ -106,7 +135,7 @@ The game synthesizes the room tone, footsteps, movement through water, equipment
 
 - With the development server running, `npm run stills` refreshes the gallery and photographs. `npm run share` makes the social image.
 - `npm run trailer` renders 945 frames at 24 fps, builds the stereo mix and encodes desktop and mobile MP4s. Playwright, FFmpeg with libx264 and ffprobe are required.
-- `npm run recordings` reuses the included MP3 narration, generates captions from the transcripts and cut times, then renders all 16 in-game clips. `node tools/cinema/tapes.mjs` rerenders the video portion alone.
+- `npm run recordings` reuses the included MP3 narration, generates captions from the transcripts and cut times, then renders all 16 in-game clips and converts the district tapes to 12 fps frame sheets. `node tools/cinema/tapes.mjs` rerenders the video portion alone. Run `npm run screens` after any manual changes to these clips to update the in-world TV frames and their light output.
 
 The two fictional narrators and the payphone caller use blended synthetic voices, rendered offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The browser only receives the finished recordings. To rerecord new dialogue, put `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [model files release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in `.work/speaker/`. This example uses uv and Python 3.12.
 
@@ -117,6 +146,6 @@ uv pip install --python .work/speaker/venv/bin/python kokoro-onnx==0.6.1 scipy s
 .work/speaker/venv/bin/python tools/cinema/readings.py
 ```
 
-The 11 short calls use a telephone filter and share their text with the live [captions](../src/game/tapes.ts). To regenerate a single line, pass its file stem to the Python script, for example `call-door`. Calls only download on answer with voices enabled.
+The 11 [payphone calls](../src/game/tapes.ts) and eight [Channel 09 messages](../src/game/transmissions.ts) use a telephone filter and share their text with the live captions. To regenerate a single line, pass its file stem to the Python script, for example `call-door`. Voice clips download on answer, recovery or replay with voices enabled.
 
 Adjust the sentence timings in [cuts.json](../tools/cinema/cuts.json) for changed dialogue and run `npm run recordings` again. Only the release media belongs in the static site.

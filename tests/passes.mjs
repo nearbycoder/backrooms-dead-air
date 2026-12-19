@@ -9,6 +9,7 @@ const level = process.env.LEVEL || 5
 const runs = Number(process.env.BENCH || 44)
 const scenes = {
   shop: ['store'],
+  carousel: ['wing-0245', 0, 2.485, 0, -0.0873, 1.59],
   yellow: ['threshold', -0.67, 8.15, 0.012, -0.027],
   hall: ['dry-hall', 2.122, 7.63, 0.923, -0.167, 1.6, true],
   swim: ['deep-end', 2.2, 9.23, 0.34, -0.19, 1.66, true],
@@ -21,9 +22,10 @@ const b = await browser()
 try {
   const p = await b.newPage({ viewport: { width, height } })
   const errors = monitor(p)
-  await p.goto(local + 'tests/lab.html?level=' + level)
+  await p.goto(local + 'tests/lab.html?level=' + level + (process.env.SOLO ? '&solo' : ''))
   await p.waitForFunction(() => window.labReady)
-  const available = await p.evaluate(() => {
+  const available = await p.evaluate((shadows) => {
+    window.g.fixtureShadows.enabled = shadows
     const { g } = window
     const renderer = g.gl,
       c = renderer.getContext()
@@ -31,7 +33,11 @@ try {
     if (!ext) return false
     const render = renderer.render.bind(renderer)
     const pending = []
-    let active = false
+    let active = false,
+      frame = 0
+    window.clockGPU = (n) => {
+      frame = n
+    }
     window.recordGPU = (on) => {
       active = on
     }
@@ -39,8 +45,11 @@ try {
       if (c.getParameter(ext.GPU_DISJOINT_EXT)) throw Error('GPU clock reset')
       if (pending.some(({ id }) => !c.getQueryParameter(id, c.QUERY_RESULT_AVAILABLE))) return
       const grouped = {}
-      for (const { id, name } of pending.splice(0)) {
-        ;(grouped[name] ??= []).push(c.getQueryParameter(id, c.QUERY_RESULT) * 1e-6)
+      for (const { id, name, frame: index } of pending.splice(0)) {
+        // Accumulate by frame. A mirror can have two planes and a depth
+        // prepass. Taking one median across those different draws biases it.
+        const cost = (grouped[name] ??= [])
+        cost[index] = (cost[index] ?? 0) + c.getQueryParameter(id, c.QUERY_RESULT) * 1e-6
         c.deleteQuery(id)
       }
       return grouped
@@ -57,27 +66,31 @@ try {
             : 'scene'
           : t === g.mirror || t === g.alternate
             ? 'reflection'
-            : t === g.motion
-              ? 'motion'
-              : t === g.torchRT
-                ? 'torch'
-                : t === g.grid
-                  ? 'bounce'
-                  : t === fx.indirect
-                    ? 'effects'
-                    : t === fx.bloom || t === fx.temp
-                      ? 'glow'
-                      : fx.adaptation.includes(t)
-                        ? 'meter'
-                        : 'other'
+            : t === g.fixtureShadows.map
+              ? 'fluorescent'
+              : t === g.motion
+                ? 'motion'
+                : t === g.torchRT
+                  ? 'torch'
+                  : t === g.grid
+                    ? 'bounce'
+                    : t === fx.scattered
+                      ? 'scattering'
+                      : t === fx.indirect
+                        ? 'effects'
+                        : t === fx.bloom || t === fx.temp || t === fx.veil || t === fx.farTemp
+                          ? 'glow'
+                          : fx.adaptation.includes(t)
+                            ? 'meter'
+                            : 'other'
       const id = c.createQuery()
       c.beginQuery(ext.TIME_ELAPSED_EXT, id)
       render(scene, camera)
       c.endQuery(ext.TIME_ELAPSED_EXT)
-      pending.push({ id, name })
+      pending.push({ id, name, frame })
     }
     return true
-  })
+  }, process.env.SHADOWS !== '0')
   if (!available) throw Error('GPU timer queries unavailable')
   const report = {}
   for (const key of (process.env.SCENES || 'shop,yellow,hall,swim,pines').split(',')) {
@@ -97,6 +110,7 @@ try {
         fx.time += 0.0167
         g.camera.rotation.y += 0.001
         decor.forEach((d) => d.update(fx.time, false, false))
+        window.clockGPU(i)
         g.render(fx)
       }
       window.recordGPU(false)
@@ -105,8 +119,10 @@ try {
     const result = {}
     let total = 0
     for (const [name, ms] of Object.entries(readings)) {
-      ms.sort((a, b) => a - b)
-      const cost = (ms[Math.floor(ms.length / 2)] * ms.length) / runs
+      const valid = ms.filter(Number.isFinite)
+      assert.ok(valid.length, name + ' missing GPU timings')
+      valid.sort((a, b) => a - b)
+      const cost = (valid[Math.floor(valid.length / 2)] * valid.length) / runs
       total += cost
       result[name] = +cost.toFixed(3)
     }

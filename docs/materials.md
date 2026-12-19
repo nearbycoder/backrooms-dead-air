@@ -1,6 +1,6 @@
 # Surface scans
 
-The following [Poly Haven](https://polyhaven.com/license) scans are CC0. Source maps are rebalanced and packed by `node tools/materials.mjs` before use.
+The following [Poly Haven](https://polyhaven.com/license) scans are CC0. The offline builder `node tools/materials.mjs` balances the diffuse maps, applies fine-scale occlusion and packs tangent normals, roughness and height into a single texture. Compact maps omit the height channel. The additional loop-pile maps are generated from thread curves in `tools/tufts.mjs`.
 
 - [Dirty Carpet](https://polyhaven.com/a/dirty_carpet) by Rohit Seervi (carpet)
 - [Yellow Plaster 02](https://polyhaven.com/a/yellow_plaster_02) by Rob Tuytel (paper)

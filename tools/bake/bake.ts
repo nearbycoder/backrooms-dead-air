@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import sharp from 'sharp'
 import { builders } from '../../src/world/outside/catalog'
 import { catalog } from '../../src/world/catalog'
+import { packMobile } from './compact'
 import { exportScene } from './scene'
 import { swingInputs, writeSwing } from './swing'
 import { swings } from '../../src/world/stockroom'
@@ -59,12 +60,26 @@ for (const id of queue) {
     return bytes
   }
   const buffer = run(data, id, sha)
+  const layer = width * height * 4
+  if (buffer.byteLength !== 4 * width * (height + 16) * 4) throw Error('Incomplete output for ' + id)
   if (sweep) {
-    const frames = sweep.scenes.map(({ data, sha }, n) => run(data, id + ' hinge ' + n, sha))
+    const frames = sweep.scenes.map(({ data, sha }, n) =>
+      run(data, id + ' hinge ' + n, sha).subarray(0, layer * 2),
+    )
     await writeSwing(id, frames, width, height)
   }
-  // The fourth channel is static sun visibility. Never premultiply RGB by it.
-  const img = sharp(buffer, { raw: { width, height: height * 2, channels: 4 } }).webp({
+  // Row-pack the four planes together so even the tallest rooms fit a
+  // 2048px texture. Keep the probe slices in the strip at the bottom.
+  const pixels = Buffer.allocUnsafe(buffer.byteLength)
+  const stride = width * 4
+  for (let row = 0; row < height; row++) {
+    for (let i = 0; i < 4; i++) {
+      const start = i * layer + row * stride
+      buffer.copy(pixels, (row * 4 + i) * stride, start, start + stride)
+    }
+  }
+  buffer.copy(pixels, 4 * layer, 4 * layer)
+  const img = sharp(pixels, { raw: { width: width * 4, height: height + 16, channels: 4 } }).webp({
     lossless: true,
     effort: 4,
     exact: true,
@@ -77,3 +92,5 @@ for (const id of queue) {
   fs.writeFileSync(dir + '/index-' + process.pid + '.json', JSON.stringify(times, null, 2) + '\n')
   fs.renameSync(dir + '/index-' + process.pid + '.json', manifest)
 }
+
+await packMobile(queue, times)

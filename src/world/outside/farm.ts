@@ -143,14 +143,22 @@ function corn(r: Room, x: number, z: number, w: number, d: number) {
       r.model('maize', u, 0, v, r.r() * TAU, r.r.int(64), [s, s, s])
       if (i % 2 === 0 && j % 4 === 0) clump(r, u, v, 0.862, 2, 0.865)
     }
-  // Each row is backed by a perforated, wind-responsive layer to suggest
-  // denser stalks. Keep the footpaths between rows walkable.
+  // Interleave a second staggered planting. Each silhouette closes around
+  // individual leaves so the sun and flashlight pass through the gaps.
   for (let i = 0; i < nx; i++) {
     const u = x + w * ((i + 0.5) / nx - 0.5)
-    const h = r.r.range(1.322, 1.901)
-    const leaf = material(r.r.pick([0x6d7427, 0x787b22, 0x68752f]), 'peel', 1.122, 0.917, 0.356, STYLE.crop)
-    for (let j = 0; j < nz; j += 2)
-      r.plane(u, h * 0.5, z + d * ((j + 0.798) / nz - 0.5), 2.116, h, leaf, Q, false, false)
+    const scale = r.r.range(0.847, 1.134)
+    const yaw = r.r() * TAU
+    for (let j = 1; j < nz; j++) {
+      const v = z + d * (j / nz - 0.5)
+      const a = yaw + 2.399 * j
+      const s = scale * (1 + 0.091 * Math.sin(5.121 * j))
+      r.model('maize', u + 0.121 * Math.sin(a), 0, v + 0.072 * Math.cos(a), a, (i * 17 + j * 23) % 64, [
+        s,
+        s,
+        s,
+      ])
+    }
   }
 }
 import { mill } from './landmarks'

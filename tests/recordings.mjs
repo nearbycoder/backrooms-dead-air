@@ -13,7 +13,7 @@ try {
     const errors = monitor(p),
       loads = []
     p.on('request', (r) => {
-      if (r.url().includes('/recordings/')) loads.push(r.url().split('/').at(-1))
+      if (r.url().includes('/recordings/')) loads.push(new URL(r.url()).pathname.split('/').at(-1))
     })
     await p.goto(local)
     if (mobile)
@@ -51,9 +51,22 @@ try {
       step(14)
     })
     assert.equal(await p.evaluate(() => game.tapes.size), 1)
+    await p.waitForFunction(() => window.game.engine.active.deck?.texture)
+    const index = await p.evaluate(() => {
+      step(10)
+      return game.engine.active.deck.frame.x
+    })
+    assert.ok(index >= -1)
     if (!mobile) {
       await p.waitForFunction(() => game.sound.recording)
       assert.ok(await p.evaluate(() => game.captionEnd - game.time > 8.5))
+      await p.waitForFunction(() => game.engine.active.deck?.clock?.() > 0.47)
+      const difference = await p.evaluate(() => {
+        step(1)
+        const deck = game.engine.active.deck
+        return Math.abs(deck.frame.x / 12 - deck.clock())
+      })
+      assert.ok(difference < 0.14, 'TV drifted ' + difference + ' seconds from its audio')
       await p.evaluate(async () => {
         const original = game.sound.recording
         game.exploration.narrate('reel-office', 'Two')
@@ -62,7 +75,10 @@ try {
       })
       await p.waitForFunction(() => game.sound.recording && game.sound.recording !== window.original)
       assert.ok(await p.evaluate(() => Math.abs(game.sound.recording.buffer.duration - 8.606) < 0.13))
-    } else assert.deepEqual(loads, [])
+    } else {
+      assert.deepEqual(loads, [])
+      assert.ok(index >= 0)
+    }
     await p.evaluate(async () => {
       const { zones } = await import('/src/world/atlas.ts')
       game.tapes = new Set(zones)

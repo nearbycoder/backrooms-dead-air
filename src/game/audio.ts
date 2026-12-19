@@ -294,7 +294,7 @@ export class Sound {
     }
   }
   // Fetch on demand. A failed or slow voice line must never block play.
-  async readRecording(id: string, onStart: (seconds: number) => void) {
+  async readRecording(id: string, onStart: (seconds: number, playhead: () => number | undefined) => void) {
     this.stopRecording()
     const a = this.ctx
     if (!a || !this.prefs.audio || !this.prefs.narration || this.mode !== 'play') return
@@ -316,8 +316,9 @@ export class Sound {
           this.dry.gain.setTargetAtTime(1, a.currentTime, 0.34)
         }
       }
-      src.start(a.currentTime + 0.223)
-      onStart(buffer.duration + 0.58)
+      const start = a.currentTime + 0.223
+      src.start(start)
+      onStart(buffer.duration + 0.58, () => (this.recording === src ? a.currentTime - start : undefined))
     } catch {
       // The on-screen transcript is independent of the download.
     } finally {

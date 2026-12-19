@@ -73,7 +73,8 @@ export function menuController(playing: () => boolean) {
   const modal = $<HTMLDialogElement>('modal')
   let raf = 0,
     repeat = 0,
-    previous = 0
+    previous = 0,
+    lastTime = 0
   let root: HTMLElement | undefined
   function update(time: number) {
     raf = 0
@@ -89,7 +90,14 @@ export function menuController(playing: () => boolean) {
     }
     raf = requestAnimationFrame(update)
     const pushed = buttonEdges(pad)
-    if (document.hidden || !document.hasFocus()) return
+    // A shader compilation or a suspended tab can take longer than the
+    // initial repeat delay. Count time only while we're sampling the pad.
+    const elapsed = Math.min(92, Math.max(0, time - lastTime))
+    lastTime = time
+    if (document.hidden || !document.hasFocus()) {
+      root = undefined
+      return
+    }
     const keys = pad.buttons
     const vertical =
       keys[12].pressed || pad.axes[1] < -0.56 ? -1 : keys[13].pressed || pad.axes[1] > 0.56 ? 1 : 0
@@ -101,10 +109,10 @@ export function menuController(playing: () => boolean) {
     root = page
     if (first) {
       previous = dir
-      repeat = time + 420
-    }
-    const step = dir !== previous || time >= repeat
-    if (step) repeat = time + (dir === previous ? 125 : 400)
+      repeat = 420
+    } else repeat -= elapsed
+    const step = dir !== previous || repeat <= 0
+    if (step) repeat = dir === previous ? 125 : 400
     previous = dir
     if (modal.open && Math.abs(pad.axes[3]) > 0.25) modal.scrollTop += pad.axes[3] * 11
     if (!pushed && !(dir && step)) return

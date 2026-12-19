@@ -1,3 +1,5 @@
+import type { TapeDeck } from '../engine/deck'
+import { findBroadcast } from './channel-guide'
 import { PassageGuide } from './receiver'
 import type { LastReturn } from './ending'
 import { calls } from './tapes'
@@ -38,6 +40,7 @@ export class Exploration {
   tracking = false
   beyond = false
   bonus = false
+  broadcast = false
   lastScan = -10
   lastPing = -10
   lastRing = 0
@@ -52,7 +55,7 @@ export class Exploration {
     for (const k of this.decorations.keys()) this.leave(k)
     this.pairs.clear()
     this.marks.clear()
-    this.tracking = this.bonus = this.beyond = false
+    this.tracking = this.bonus = this.beyond = this.broadcast = false
     this.called = false
     this.guide?.clear()
     this.target = this.active = undefined
@@ -124,7 +127,8 @@ export class Exploration {
     g.sound.one('noise', 4881, 1709, 0.123, 0.241)
     g.sound.one('noise', 4188, 1307, 0.109, 0.273, 0, 0.206)
   }
-  tune(bonus: boolean, beyond = false) {
+  tune(bonus: boolean, beyond = false, broadcast = false) {
+    this.broadcast = broadcast && !this.g.filming.album.complete
     this.beyond = beyond && this.g.crossings.photos.size < 8
     this.bonus = bonus && this.g.reels.size < 8
     this.tracking = true
@@ -145,11 +149,13 @@ export class Exploration {
         section: out.key,
       }
     } else
-      this.target = this.beyond
-        ? findDoor(g.seed, g.player, g.crossings.photos)
-        : this.bonus
-          ? findReel(this.g.seed, this.g.player, this.g.reels)
-          : findSignal(this.g.seed, this.g.player, this.g.tapes, this.called)
+      this.target = this.broadcast
+        ? findBroadcast(g.seed, g.player, g.filming.album.have)
+        : this.beyond
+          ? findDoor(g.seed, g.player, g.crossings.photos)
+          : this.bonus
+            ? findReel(this.g.seed, this.g.player, this.g.reels)
+            : findSignal(this.g.seed, this.g.player, this.g.tapes, this.called)
     this.lastScan = this.g.time
   }
   signal() {
@@ -173,26 +179,32 @@ export class Exploration {
       : undefined
     const { pan, angle } = direction(p.yaw, aim ? aim.x - p.x : dx, aim ? aim.z - p.z : dz)
     const bars = Math.round(clamp(1 - distance / 102) * 7)
-    const close = !aim && distance < 2.19
+    const close =
+      !aim &&
+      (this.target.kind === 'broadcast'
+        ? this.target.section === g.current.key && distance < 8 && Math.abs(angle) < 0.42
+        : distance < 2.19)
     $('signal').classList.toggle('arrived', close)
     $('signal').classList.toggle('guided', !!aim)
     if (!close) $('bearing').style.transform = 'rotate(' + angle.toFixed(3) + 'rad)'
     const subject =
-      this.target.kind === 'counter'
-        ? 'Counter'
-        : this.target.kind === 'street'
-          ? 'Exit'
-          : this.target.kind === 'postcard'
-            ? 'Photo'
-            : this.target.kind === 'portal' || this.target.kind === 'return'
-              ? 'Door'
-              : this.target.kind === 'lift'
-                ? 'Lift'
-                : this.target.kind === 'phone'
-                  ? 'Phone'
-                  : this.target.kind === 'reel'
-                    ? 'Reel'
-                    : 'VHS'
+      this.target.kind === 'broadcast'
+        ? 'CH 09'
+        : this.target.kind === 'counter'
+          ? 'Counter'
+          : this.target.kind === 'street'
+            ? 'Exit'
+            : this.target.kind === 'postcard'
+              ? 'Photo'
+              : this.target.kind === 'portal' || this.target.kind === 'return'
+                ? 'Door'
+                : this.target.kind === 'lift'
+                  ? 'Lift'
+                  : this.target.kind === 'phone'
+                    ? 'Phone'
+                    : this.target.kind === 'reel'
+                      ? 'Reel'
+                      : 'VHS'
     const level = Math.abs(vertical) > 2.33 ? (vertical > 0 ? ' above' : ' below') : ''
     const text = Math.round(distance) + ' m  ' + '▮'.repeat(bars) + '▯'.repeat(7 - bars)
     if ($('range').textContent !== text) $('range').textContent = text
@@ -326,7 +338,9 @@ export class Exploration {
           : 'Tape ' + g.tapes.size + ' of 8  ·  ' + entry.title + (hint ? '\n' + hint : ''),
         5.2,
       )
-      this.narrate('tape-' + spot.zone, entry.fragment)
+      const deck = g.engine.plates.get(spot.section)?.deck
+      deck?.play(g.time)
+      this.narrate('tape-' + spot.zone, entry.fragment, 9.4, deck)
       this.scan()
       return
     }
@@ -367,10 +381,11 @@ export class Exploration {
   private answer(line: string) {
     this.narrate('call-' + line, '“' + calls[line] + '”', 6)
   }
-  narrate(id: string, text: string, fallback = 9.4) {
+  narrate(id: string, text: string, fallback = 9.4, deck?: TapeDeck) {
     const g = this.g
     g.caption(text, fallback)
-    void g.sound.readRecording(id, (seconds) => {
+    void g.sound.readRecording(id, (seconds, playhead) => {
+      if (deck) deck.clock = playhead
       if ($('subtitle').textContent === text) g.caption(text, seconds)
     })
   }
@@ -394,6 +409,7 @@ export class Exploration {
       $('usePrompt').hidden = !spot
       if (spot) {
         const text = {
+          broadcast: 'Hold the camera steady',
           postcard: 'Take photograph',
           portal: 'Walk through',
           tape: 'Take tape',

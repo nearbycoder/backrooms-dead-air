@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { casterLayer } from './fixture-shadows'
 import { Batch } from './geometry'
 import { shadowMaterial } from './plate'
 import { type Finish, material, cloth, light, steel } from '../world/surfaces'
@@ -136,6 +137,8 @@ export class Creature {
     this.pose(idle)
     this.body = new T.Mesh(this.skin.finish(), shader)
     this.body.layers.set(2)
+    this.body.layers.enable(casterLayer)
+    this.body.userData.hunter = true
   }
   attach(scene: T.Scene) {
     scene.add(this.body, this.shade)

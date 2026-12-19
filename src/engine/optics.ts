@@ -1,6 +1,17 @@
 import * as T from 'three'
 import full from './shaders/full.vert?raw'
-import image from './shaders/optics.frag?raw'
+import post from './shaders/optics.frag?raw'
+import skylight from './shaders/skylight.glsl?raw'
+import edges from './shaders/edges.glsl?raw'
+import contact from './shaders/contact.glsl?raw'
+import stock from './shaders/stock.glsl?raw'
+import extract from './shaders/glare.frag?raw'
+import adapt from './shaders/meter.frag?raw'
+const image = post
+  .replace('#include <skylight>', skylight)
+  .replace('#include <stock>', stock)
+  .replace('#include <contact>', contact)
+  .replace('#include <edges>', edges)
 export const uniforms = <T extends Record<string, unknown>>(values: T) => {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { value: v }])) as {
     [K in keyof T]: { value: T[K] }
@@ -49,42 +60,13 @@ export class FullPass {
     this.mesh.geometry.dispose()
   }
 }
-const extract = `
-in vec2 vUv;out vec4 outColor;uniform sampler2D source;
-void main(){
-    vec2 px=1./vec2(textureSize(source,0));
-    vec3 l=vec3(0);
-    for(int i=0;i<4;i++){
-        vec3 t=texture(source,vUv+vec2((i%2)*2-1,(i/2)*2-1)*px*1.2).rgb;
-        float bright=max(t.x,max(t.y,t.z));
-        l+=t*max(0.,bright-.73)/max(.021,bright);
-    }
-    outColor=vec4(min(l*.25,vec3(9)),1.);
-}`
 const blur = `
 in vec2 vUv;out vec4 outColor;uniform sampler2D source;uniform vec2 direction;
 void main(){
-    vec3 x=texture(source,vUv).rgb*.203;
-    x+=(texture(source,vUv+direction*1.3846).rgb+texture(source,vUv-direction*1.3846).rgb)*.304;
-    x+=(texture(source,vUv+direction*3.231).rgb+texture(source,vUv-direction*3.231).rgb)*.0945;
-    outColor=vec4(x,1.);
-}`
-const adapt = `
-out vec4 outColor;uniform sampler2D source;uniform sampler2D previous;
-uniform float delta;uniform float hold;uniform float base;
-void main(){
-    float sum=0.;
-    for(int i=0;i<64;i++){
-        vec2 uv=(vec2(i%8,i/8)+.5)/8.;
-        vec3 c=texture(source,uv).rgb;
-        sum+=log(.028+dot(c,vec3(.2126,.7152,.0722)));
-    }
-    float lum=exp(sum/64.);
-    float value=base*clamp(.155/max(lum,.001),.36,2.28);
-    float last=texture(previous,vec2(.5)).r;
-    float t=1.-exp(-clamp(delta,0.,1.)*(value<last?5.:1.45));
-    float target=last<.001?value:mix(last,value,t*(1.-hold));
-    outColor=vec4(target,0.,0.,1.);
+    vec4 x=texture(source,vUv)*.203;
+    x+=(texture(source,vUv+direction*1.3846)+texture(source,vUv-direction*1.3846))*.304;
+    x+=(texture(source,vUv+direction*3.231)+texture(source,vUv-direction*3.231))*.0945;
+    outColor=x;
 }`
 export type FrameFX = {
   time: number
@@ -100,21 +82,33 @@ export class Optics {
   scene: T.WebGLRenderTarget
   bloom: T.WebGLRenderTarget
   temp: T.WebGLRenderTarget
+  veil: T.WebGLRenderTarget
+  farTemp: T.WebGLRenderTarget
   adaptation: T.WebGLRenderTarget[]
-  down = new FullPass(extract, { source: null })
+  down = new FullPass(extract, { source: null, scale: 1 })
   blur = new FullPass(blur, { source: null, direction: new T.Vector2() })
-  adapt = new FullPass(adapt, { source: null, previous: null, delta: 0.016, hold: 0, base: 1 })
+  adapt = new FullPass(adapt, { source: null, meter: null, previous: null, delta: 0.016, hold: 0, base: 1 })
   final = new FullPass(image, {
     uScene: null,
     uDepth: null,
     uBloom: null,
+    uVeil: null,
     uFineLight: null,
+    uScattered: null,
     uAdapt: null,
     uTorchMap: null,
     uSunMap: null,
+    uAir: null,
+    uHasAir: false,
+    uAirFlicker: 1,
+    uBlackout: new T.Vector4(),
+    uVolumeCenter: new T.Vector2(),
+    uPane: new T.Matrix4().multiplyScalar(0),
+    uPane2: new T.Matrix4().multiplyScalar(0),
     uSunVP: new T.Matrix4(),
     uTorchVP: new T.Matrix4(),
     uInvVP: new T.Matrix4(),
+    uInvP: new T.Matrix4(),
     uCamera: new T.Vector3(),
     uSun: new T.Vector3(),
     uSunPower: new T.Vector3(),
@@ -132,6 +126,7 @@ export class Optics {
     uGlitch: 0,
     uBlack: 0,
     uFilm: 0,
+    uFilter: true,
     uFlash: 0,
     uPressure: 0,
     uEV: 1,
@@ -148,6 +143,13 @@ export class Optics {
     uInvP: new T.Matrix4(),
     uCamera: null,
     uSunMap: null,
+    uAir: null,
+    uHasAir: false,
+    uAirFlicker: 1,
+    uBlackout: new T.Vector4(),
+    uVolumeCenter: new T.Vector2(),
+    uPane: new T.Matrix4().multiplyScalar(0),
+    uPane2: new T.Matrix4().multiplyScalar(0),
     uSunVP: null,
     uSun: null,
     uSunPower: null,
@@ -169,25 +171,48 @@ export class Optics {
     uSteps: 0,
   })
   indirect: T.WebGLRenderTarget
+  scattered: T.WebGLRenderTarget
+  private volume = new FullPass('#define VOLUME_PASS\n' + image, {})
   private lighting = new FullPass('#define LIGHT_PASS\n' + image, {})
   private reconstruct = new FullPass('#define RECONSTRUCT\n' + image, {})
   inverse = new T.Matrix4()
   constructor(public hdr: boolean) {
     this.scene = target(4, 4, hdr, true)
     this.indirect = target(1, 1, hdr)
-    this.lighting.mat.uniforms = this.reconstruct.mat.uniforms = this.final.mat.uniforms
+    this.scattered = target(1, 1, hdr)
+    this.volume.mat.uniforms =
+      this.lighting.mat.uniforms =
+      this.reconstruct.mat.uniforms =
+        this.final.mat.uniforms
     this.bloom = target(4, 4, hdr)
     this.temp = target(4, 4, hdr)
+    this.veil = target(4, 4, hdr)
+    this.farTemp = target(4, 4, hdr)
     this.adaptation = [target(1, 1, hdr), target(1, 1, hdr)]
   }
-  resize(w: number, h: number) {
+  private spread(gl: T.WebGLRenderer, source: T.WebGLRenderTarget, temp: T.WebGLRenderTarget, size: number) {
+    this.blur.set({ source: source.texture, direction: new T.Vector2(size / source.width, 0) })
+    this.blur.draw(gl, temp)
+    this.blur.set({ source: temp.texture, direction: new T.Vector2(0, size / source.height) })
+    this.blur.draw(gl, source)
+  }
+  resize(w: number, h: number, samples = 0) {
+    // Switching presets does not always change the dimensions. Retire
+    // the previous renderbuffers even when just the sample count changes.
+    if (samples !== this.scene.samples) {
+      this.scene.dispose()
+      this.scene.samples = samples
+    }
     this.scene.setSize(w, h)
     // Small displays use the single-pass shader. Large displays share the
     // expensive occlusion and shaft integrals among adjacent pixels.
     if (w * h > 1_400_000 && w % 2 === 0 && h % 2 === 0) this.indirect.setSize(w / 2, h / 2)
     else this.indirect.setSize(1, 1)
+    this.scattered.setSize(Math.ceil(this.indirect.width / 2), Math.ceil(this.indirect.height / 2))
     this.bloom.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     this.temp.setSize(this.bloom.width, this.bloom.height)
+    this.veil.setSize(Math.ceil(w / 16), Math.ceil(h / 16))
+    this.farTemp.setSize(this.veil.width, this.veil.height)
     this.final.set({ uPixel: new T.Vector2(1 / w, 1 / h) })
   }
   render(
@@ -197,15 +222,16 @@ export class Optics {
     settings: Record<string, unknown>,
     destination: T.WebGLRenderTarget | null = null,
   ) {
-    const { bloom, temp, scene } = this
-    this.down.set({ source: scene.texture })
+    const { bloom, temp, scene, veil, farTemp } = this
+    this.down.set({ source: scene.texture, scale: 1 })
     this.down.draw(gl, bloom)
-    this.blur.set({ source: bloom.texture, direction: new T.Vector2(1.45 / bloom.width, 0) })
-    this.blur.draw(gl, temp)
-    this.blur.set({ source: temp.texture, direction: new T.Vector2(0, 1.45 / bloom.height) })
-    this.blur.draw(gl, bloom)
+    this.down.set({ source: bloom.texture, scale: 4 })
+    this.down.draw(gl, veil)
+    this.spread(gl, bloom, temp, Math.max(0.66, bloom.height * 0.0046))
+    this.spread(gl, veil, farTemp, Math.max(0.86, veil.height * 0.018))
     this.adapt.set({
       source: scene.texture,
+      meter: veil.texture,
       previous: this.adaptation[0].texture,
       delta: fx.dt,
       hold: Number(fx.exposureLock),
@@ -218,8 +244,10 @@ export class Optics {
       uScene: scene.texture,
       uDepth: scene.depthTexture,
       uBloom: bloom.texture,
+      uVeil: veil.texture,
       uAdapt: this.adaptation[0].texture,
       uInvVP: this.inverse,
+      uInvP: camera.projectionMatrixInverse,
       uCamera: camera.position,
       uNear: camera.near,
       uFar: camera.far,
@@ -232,6 +260,8 @@ export class Optics {
       ...settings,
     })
     if (this.indirect.width > 1) {
+      this.volume.draw(gl, this.scattered)
+      this.final.set({ uScattered: this.scattered.texture })
       this.lighting.draw(gl, this.indirect)
       this.final.set({ uFineLight: this.indirect.texture })
       this.reconstruct.draw(gl, destination)
@@ -244,10 +274,21 @@ export class Optics {
       this.adapt,
       this.final,
       this.passage,
+      this.volume,
       this.lighting,
       this.reconstruct,
     ])
       pass.dispose()
-    for (const rt of [this.scene, this.bloom, this.temp, this.indirect, ...this.adaptation]) rt.dispose()
+    for (const rt of [
+      this.scene,
+      this.bloom,
+      this.temp,
+      this.veil,
+      this.farTemp,
+      this.indirect,
+      this.scattered,
+      ...this.adaptation,
+    ])
+      rt.dispose()
   }
 }

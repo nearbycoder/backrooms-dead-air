@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { len, unit, add, sub, mul, cross, linear, random, TAU, X, Y, type V } from '../world/math'
-import { normal, layout, MAP_W, type Model, type Rect, type Tube, type Room } from '../world/room'
+import { channels, normal, layout, MAP_W, type Model, type Rect, type Tube, type Room } from '../world/room'
 import { paint, material, recolor, STYLE, type Finish } from '../world/surfaces'
 import { type PackedMesh, finishes, decodeNormal } from './models'
 import type { Signs } from './signs'
@@ -113,6 +113,25 @@ export class Batch {
     const [w, h, d] = model.scale,
       [x, y, z] = model.p,
       base = this.count
+    // Give the convex glass its own normalized screen coordinates. The
+    // screen dimensions vary across the 64 housings and both mesh budgets.
+    const tube = model.kind === 'crt' || model.kind === 'arcade'
+    let minX = 1e5,
+      minY = 1e5,
+      maxX = -1e5,
+      maxY = -1e5
+    const station = channels[model.station ?? (model.kind === 'arcade' ? 'cabinet' : 'snow')]
+    if (tube)
+      for (let i = 0; i < n; i++) {
+        const start = v + i * 9
+        if (data.getUint8(start + 8) !== 31) continue
+        const ax = (data.getInt16(start, true) * w) / 2048,
+          ay = (data.getInt16(start + 2, true) * h) / 2048
+        minX = Math.min(minX, ax)
+        minY = Math.min(minY, ay)
+        maxX = Math.max(maxX, ax)
+        maxY = Math.max(maxY, ay)
+      }
     const colors = model.tint
       ? finishes.map((m, j) =>
           j === 36 || j === 9 || j === 14 || j === 3 || j === 49 || j >= 68 ? recolor(m, model.tint!) : m,
@@ -131,6 +150,26 @@ export class Batch {
         ny = ay / h,
         nz = az / d
       const length = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz)
+      const screen = tube && slot === 31
+      const conifer = slot >= 60 && slot < 72
+      const stamped = slot === 84
+      const pane = slot >= 72
+      const u = screen
+        ? (px - minX) / (maxX - minX)
+        : conifer
+          ? slot & 1
+          : stamped
+            ? 0.5 + (Math.sign(pz) * px) / (w * 0.404)
+            : pane && Math.abs(ax) > 0.71
+              ? pz / d
+              : px / w
+      const t = screen
+        ? (py - minY) / (maxY - minY)
+        : conifer
+          ? (slot >> 1) & 1
+          : stamped
+            ? 0.5 + (py / h - 0.421) / 0.148
+            : py / h
       this.write(
         x + px * rot[0] + py * rot[4] + pz * rot[8],
         y + px * rot[1] + py * rot[5] + pz * rot[9],
@@ -138,10 +177,10 @@ export class Batch {
         (nx * rot[0] + ny * rot[4] + nz * rot[8]) * length,
         (nx * rot[1] + ny * rot[5] + nz * rot[9]) * length,
         (nx * rot[2] + ny * rot[6] + nz * rot[10]) * length,
-        slot >= 60 ? slot & 1 : px,
-        slot >= 60 ? (slot >> 1) & 1 : py,
+        u,
+        t,
         -1,
-        0,
+        screen ? station : pane ? model.variant : 0,
         m,
       )
     }
@@ -167,6 +206,33 @@ export class Batch {
         this.at += 6
       }
     }
+    if (t.closed)
+      for (const sign of [-1, 1]) {
+        const p = sign < 0 ? t.from : t.to,
+          r = sign < 0 ? t.r : t.r2,
+          face = mul(axis, sign)
+        const origin = this.count
+        this.write(...p, ...face, 0.5, 0.5, -1, 0, t.m)
+        this.reserve(t.n * 3)
+        for (let j = 0; j <= t.n; j++) {
+          const a = (TAU * j * sign) / t.n,
+            x = Math.cos(a),
+            y = Math.sin(a)
+          this.write(
+            ...add(p, add(mul(u, r * x), mul(v, r * y))),
+            ...face,
+            0.5 + 0.5 * x,
+            0.5 + 0.5 * y,
+            -1,
+            0,
+            t.m,
+          )
+          if (j > 0) {
+            this.ids.set([origin, origin + j, origin + j + 1], this.at)
+            this.at += 3
+          }
+        }
+      }
   }
   finish() {
     const g = new T.BufferGeometry()

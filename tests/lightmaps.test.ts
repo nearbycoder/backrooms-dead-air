@@ -25,7 +25,7 @@ test('every indoor and outdoor space has a lighting bake and no orphaned images 
   )
 })
 
-test('lighting matches the current geometry, tracer and both halves of the shader atlas', async () => {
+test('lighting matches the current geometry, tracer and all four planes of the shader atlas', async () => {
   const mismatched: string[] = []
   for (const [id, entry] of Object.entries(manifest)) {
     const scene = exportScene(id)
@@ -33,11 +33,11 @@ test('lighting matches the current geometry, tracer and both halves of the shade
     const image = sharp(folder + id + '.webp')
     const info = await image.metadata()
     assert.equal(info.format, 'webp', id)
-    assert.equal(info.width, scene.width, id)
-    assert.equal(info.height, scene.height * 2, id)
+    assert.equal(info.width, scene.width * 4, id)
+    assert.equal(info.height, scene.height + 16, id)
     if (process.env.FULL_DECODE) {
       const pixels = await image.ensureAlpha().raw().toBuffer()
-      assert.equal(pixels.byteLength, scene.width * scene.height * 8, id)
+      assert.equal(pixels.byteLength, scene.width * (scene.height + 16) * 16, id)
     }
   }
   assert.deepEqual(mismatched, [], 'Rebake with npm run bake -- ' + mismatched.join(' '))

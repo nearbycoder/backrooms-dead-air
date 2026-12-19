@@ -1,13 +1,32 @@
 import { defineConfig } from 'vite'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+// Re-rendering a shot or revising a caption should also invalidate
+// cached posters, gallery stills and video byte ranges on static hosts.
+const media = new URL('./public/media/', import.meta.url)
+const cut = createHash('sha256')
+for (const file of readdirSync(media, { recursive: true, encoding: 'utf8' }).sort()) {
+  if (/\.(mp4|webp|vtt)$/.test(file)) cut.update(file).update(readFileSync(new URL(file, media)))
+}
+const mediaVersion = cut.digest('hex').slice(0, 10)
+const meshVersion = createHash('sha256')
+  .update(readFileSync(new URL('./public/geometry/library.json', import.meta.url)))
+  .update(readFileSync(new URL('./public/geometry/compact/library.json', import.meta.url)))
+  .update(readFileSync(new URL('./src/engine/store-pack.json', import.meta.url)))
+  .digest('hex')
+  .slice(0, 10)
 const lightVersion = createHash('sha256')
   .update(readFileSync(new URL('./public/light/index.json', import.meta.url)))
+  .update(readFileSync(new URL('./tools/bake/compact.ts', import.meta.url)))
   .digest('hex')
   .slice(0, 10)
 export default defineConfig({
   base: './',
-  define: { 'import.meta.env.LIGHT_VERSION': JSON.stringify(lightVersion) },
+  define: {
+    'import.meta.env.MEDIA_VERSION': JSON.stringify(mediaVersion),
+    'import.meta.env.MESH_VERSION': JSON.stringify(meshVersion),
+    'import.meta.env.LIGHT_VERSION': JSON.stringify(lightVersion),
+  },
   build: {
     target: 'es2022',
     assetsInlineLimit: 1024,
@@ -20,5 +39,5 @@ export default defineConfig({
       },
     },
   },
-  server: { host: '127.0.0.1', watch: { ignored: ['**/.work/**'] } },
+  server: { host: '127.0.0.1', watch: { ignored: ['**/.work/**', '**/public/light/**'] } },
 })

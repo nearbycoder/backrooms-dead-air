@@ -2,7 +2,11 @@
 // gutter for hardware filtering. Interpolate irradiance after decoding the
 // square-root lightmaps, including for the probes that shade the door.
 uniform sampler2D uSwing;
+#ifdef AQUATIC
+const float uDoorFrame=-1.;
+#else
 uniform float uDoorFrame;
+#endif
 vec3 hingeLight(vec3 encoded, vec2 texel){
     if(uDoorFrame<0.0)return encoded*encoded;
     const float pitch = HINGE_BLOCK+2.;

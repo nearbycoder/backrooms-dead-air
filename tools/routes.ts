@@ -71,7 +71,7 @@ export function routes(r: Room, print = false) {
       )
   return { blocked, separated, targets, total: counts[largest] * stride * stride }
 }
-if (process.argv[1].endsWith('routes.ts')) {
+if (process.argv[1]?.endsWith('routes.ts')) {
   const ids = process.argv.slice(2)
   let area = 0
   for (const id of ids.length ? ids : catalog.slice(1)) {

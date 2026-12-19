@@ -90,6 +90,35 @@ export function qualitySize(level: number, w: number, h: number, dpr: number, li
     height: Math.max(2, Math.floor((h * ratio) / 2) * 2),
   }
 }
+// Multisample storage adds 48 bytes per pixel for RGBA16F and depth.
+// Reserve it for the manual Native setting and cap it below 192 MiB.
+export function coverageSamples(
+  level: number,
+  width: number,
+  height: number,
+  available: boolean,
+  coarse: boolean,
+) {
+  return level === 5 && available && !coarse && width * height <= 4_147_200 ? 4 : 0
+}
+type Delivery = Pick<
+  PerformanceResourceTiming,
+  'responseStart' | 'responseEnd' | 'encodedBodySize' | 'transferSize'
+>
+// The opening art and renderer code already made real requests. Use
+// their transfer rate, without collecting any new data or timing a ping.
+export function stageSurfaces(entries: Delivery[]) {
+  return entries.some((e) => {
+    const ms = e.responseEnd - e.responseStart
+    return (
+      e.transferSize > 0 &&
+      e.responseStart > 0 &&
+      e.encodedBodySize >= 80_000 &&
+      ms >= 80 &&
+      e.encodedBodySize / ms < 2400
+    )
+  })
+}
 export function initialLevel() {
   const mobile = matchMedia('(pointer:coarse)').matches
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8
@@ -98,6 +127,13 @@ export function initialLevel() {
   if (navigator.hardwareConcurrency >= 10 && memory >= 6) return 3
   return 2
 }
+// The startup estimate only constrains the initial Auto selection. Real
+// frame times can raise it again as soon as the player starts moving.
+export function startingTier(initial: number, ms: number) {
+  if (ms >= 3.65) return { level: 0, reductions: ms >= 5.4 ? 2 : 1 }
+  if (ms >= 2.1) return { level: Math.min(initial, 1), reductions: 0 }
+  return { level: initial, reductions: 0 }
+}
 export class Adaptive {
   private samples: number[] = []
   private seconds = 0
@@ -105,17 +141,32 @@ export class Adaptive {
   private cooldown = 1.35
   private hold = 0
   private reductions = 0
+  private severe = 0
   get scale() {
     return [1, 0.77, 0.59][this.reductions]
   }
-  clear() {
+  clear(reductions = 0) {
     this.cooldown = 1.35
     this.samples = []
     this.seconds = 0
-    this.fast = this.hold = this.reductions = 0
+    this.severe = this.fast = this.hold = 0
+    this.reductions = reductions
   }
   update(dt: number, level: number) {
-    if (!Number.isFinite(dt) || dt > 0.8 || dt <= 0) return level
+    if (!Number.isFinite(dt) || dt <= 0 || dt > 2) return level
+    // Under 8 fps the usual one-second history can take many seconds to
+    // fill. Require four consecutive misses, then shed enough work in one
+    // change to avoid several more reallocations during the opening walk.
+    this.severe = dt > 0.128 ? this.severe + 1 : 0
+    if (this.severe >= 4 && (level > 0 || this.reductions < 2)) {
+      this.severe = this.seconds = this.fast = 0
+      this.samples.length = 0
+      this.hold = 60
+      this.cooldown = 0.36
+      this.reductions = level > 0 ? (dt > 0.235 ? 1 : 0) : 2
+      return 0
+    }
+    if (dt > 0.8) return level
     this.hold = Math.max(0, this.hold - dt)
     if (this.cooldown > 0) {
       this.cooldown -= dt

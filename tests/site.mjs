@@ -12,7 +12,7 @@ try {
     const p = await b.newPage({ viewport: { width, height }, hasTouch: width < 600 })
     const errors = monitor(p)
     const loads = []
-    p.on('request', (r) => loads.push(r.url()))
+    p.on('request', (r) => loads.push(new URL(r.url()).pathname))
     await p.goto(local, { waitUntil: 'networkidle' })
     await p.evaluate(() => document.fonts.ready)
     await p.waitForSelector('#play')

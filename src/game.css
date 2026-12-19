@@ -365,7 +365,8 @@ canvas.extended {
   letter-spacing: -0.025em;
   font: 500 13px/1.42 var(--mono);
 }
-.replay {
+.replay,
+.album-action {
   color: var(--gold);
   display: flex;
   align-items: center;
@@ -377,7 +378,8 @@ canvas.extended {
   font-size: 12px;
   margin: 15px 0 5px;
 }
-.replay:hover {
+.replay:hover,
+.album-action:hover {
   background: #ffda6914;
   border-color: var(--gold);
 }
@@ -486,4 +488,102 @@ canvas.extended {
   display: block;
   width: 95%;
   margin: 18px auto 7px;
+}
+#framing {
+  position: absolute;
+  left: 50%;
+  top: 31%;
+  transform: translateX(-50%);
+  padding: 8px 13px 9px;
+  font-size: clamp(10px, 1vw, 13px);
+  color: #f5f0d7;
+  text-transform: uppercase;
+  background: #0d0c08ba;
+}
+#framing span {
+  color: var(--gold);
+  margin-right: 5px;
+}
+#framing b {
+  font-weight: 500;
+}
+#framing div {
+  margin-top: 6px;
+  height: 2px;
+  background-color: #ffffff38;
+}
+#frameBar {
+  display: block;
+  background-color: #ff6848;
+  width: 100%;
+  height: 100%;
+  transform-origin: left;
+}
+
+.contact-sheet {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  background: #070705;
+  padding: 11px 5px;
+  border-block: 3px dashed #28271f;
+}
+.contact-sheet button {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 1.54;
+  min-height: 39px;
+  background: #242319;
+  color: var(--gold);
+}
+.contact-sheet button:disabled {
+  background: #181811;
+  color: #9d9983;
+  cursor: default;
+}
+.contact-sheet button:is(:hover:enabled, [aria-pressed='true']) {
+  outline: 2px solid var(--gold);
+}
+.contact-sheet img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+}
+.contact-sheet span {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  font: 500 11px/1 var(--mono);
+  text-shadow: 1px 1px 3px #000;
+}
+.channel-print {
+  margin: 9px 0 5px;
+}
+.channel-print img {
+  width: 100%;
+  max-height: min(42dvh, 375px);
+  display: block;
+  object-fit: contain;
+  background: #070704;
+}
+.channel-print figcaption {
+  line-height: 1.54;
+  font-size: 14px;
+  font-weight: 400;
+  margin: 13px 0 16px;
+}
+.channel-print strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--gold);
+  font: 500 13px/1.5 var(--mono);
+}
+.recovered:not(:empty) {
+  border-top: 1px solid var(--line);
+}
+.recovered .album-action {
+  margin-block: 14px;
 }

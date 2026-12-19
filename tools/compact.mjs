@@ -9,6 +9,7 @@ for (const file of await readdir(base)) {
   const normal = file.endsWith('-n.webp')
   await sharp(base + file)
     .resize(normal ? 256 : 512)
+    .removeAlpha()
     .webp({ quality: normal ? 88 : 82, smartSubsample: normal })
     .toFile(base + 'compact/' + file)
 }

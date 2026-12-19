@@ -1,7 +1,7 @@
 import { annexIndex, wings } from '../world/annex/library'
 
-// Only catalogue numbers cross a game-over boundary. No inventory, door
-// position, chalk, photographs, routes or encounter state is stored here.
+// This sketchbook retains only catalogue numbers after a game over.
+// The optional Channel 09 album stores its images separately.
 const storageKey = 'deadair.sketchbook.1'
 export class Archive {
   private known = new Set<number>()

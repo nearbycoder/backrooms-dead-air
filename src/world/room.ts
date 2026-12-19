@@ -72,7 +72,9 @@ export function worldObstacles(room: Room, links: Room | undefined, x: number, z
     return { ...b, x: px + x * SIZE, z: pz + z * SIZE, a: angle, c: Math.cos(angle), s: Math.sin(angle) }
   })
 }
+export const channels = { snow: 0, stockroom: 1, store: 2, bars: 3, standby: 4, cabinet: 5, tape: 6 }
 export interface Model {
+  station?: keyof typeof channels
   kind: string
   variant: number
   p: V
@@ -89,6 +91,7 @@ export interface Spot {
   a: number
 }
 export interface Tube {
+  closed?: boolean
   from: V
   to: V
   r: number
@@ -124,12 +127,14 @@ export class Room {
   lamps: Light[] = []
   shadows: { x: number; z: number; y: number; rx: number; rz: number; opacity: number; a: number }[] = []
   debris: { x: number; z: number; r: number; n: number; kind: number; y: number }[] = []
+  installation?: import('./channel/stage').Installation
   landmark?: number
   postcard?: Spot
   context: { id: string; x: number; z: number }[] = []
   worn = false
   reels: Spot[] = []
   tapes: Spot[] = []
+  tapeLight?: Light
   phones: Spot[] = []
   lifts: Spot[] = []
   radios: Spot[] = []
@@ -320,7 +325,7 @@ export class Room {
     const p: V = [x, y - 0.004, z],
       u = rot([w, 0, 0], a),
       v = rot([0, 0, d], a)
-    this.rect(p, u, v, light(color, power), false, false)
+    this.rect(p, u, v, light(color, power, STYLE.diffuser), false, false)
     if (power > 0.1) this.lamps.push({ p, u, v, color, power })
   }
   area(p: V, u: V, v: V, color: number, power: number, visible = true) {
@@ -339,7 +344,9 @@ export class Room {
     roll = 0,
     tint?: number,
   ) {
-    this.models.push({ kind, variant, p: [x, y, z], yaw: a, pitch, roll, scale, tint })
+    const prop: Model = { kind, variant, p: [x, y, z], yaw: a, pitch, roll, scale, tint }
+    this.models.push(prop)
+    return prop
   }
   shade(x: number, z: number, rx: number, rz: number, opacity = 0.61, y = 0.007, a = 0) {
     this.shadows.push({ x, z, y, rx, rz, opacity, a })

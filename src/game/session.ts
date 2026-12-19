@@ -1,6 +1,8 @@
+import { Filming } from './filming'
 import { Archive } from './archive'
 import { Incidents } from './incidents'
 import * as plans from '../ui/survey'
+import * as channelUI from '../ui/channel'
 import { acoustics } from './acoustics'
 import { restore, forgetRun, saveRun, type Save } from './save'
 import { Crossings } from './crossings'
@@ -20,6 +22,8 @@ import type { Section } from '../world/atlas'
 export type UIScreen = 'pause' | 'log' | 'lost' | 'won' | 'fullscreen'
 export class Session {
   readonly plans = plans
+  readonly channelUI = channelUI
+  readonly filming = new Filming()
   incidents = new Incidents(this)
   exploration = new Exploration(this)
   hunt = new Hunt(this)
@@ -253,6 +257,7 @@ export class Session {
     this.crossings.clear()
     this.hunt.end()
     this.exploration.clear()
+    this.filming.reset()
     this.stream.reset()
     $('hud').hidden = true
   }
@@ -359,6 +364,7 @@ export class Session {
     p.apply(this.engine.camera, this.time, this.prefs)
     this.fx.torch = p.torch
     this.simulate(dt, sec)
+    this.filming.tick(this, dt)
     if (this.time - this.lastMix > 0.081) {
       this.lastMix = this.time
       this.sound.ambient(
@@ -402,6 +408,7 @@ export class Session {
     if (!this.world.car) this.crossings.view?.render(this.fx)
     if (this.lift.view?.pane.visible) this.lift.view.render(this.fx)
     this.engine.render(this.fx)
+    this.filming.finishFrame(this)
   }
   loop = (t: number) => {
     if (!this.live || this.paused) return

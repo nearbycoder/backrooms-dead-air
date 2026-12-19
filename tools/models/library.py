@@ -980,26 +980,211 @@ def tree(k):
                             face([c, ring[z0], ring[z0 - 1]], m, compact)
 
 
+# Painted steel, protective glass, ridged lenses and enamel number plates.
+# These indices follow the three conifer tint groups in engine/models.ts.
+GLAZING, LENS, REFLECTOR, FLASHER, NUMBER = range(80,85)
+
+
 def car(k):
-    m = pick([RED, NAVY, IVORY, TEAL, STEEL, BLACK, GREY, OLIVE])
-    d = span(3.87, 4.41)
-    w = span(1.693, 1.819)
-    h = span(1.343, 1.583)
-    box(0, 0.627, 0, w, 0.581, d, m, 0.089)
-    box(0, 1.083, -0.155, w - 0.17, 0.531, d * 0.603, GLASS, 0.108)
-    box(0, h - 0.071, -0.176, w - 0.28, 0.126, d * 0.479, m, 0.037)
-    for s in [-1, 1]:
-        box(0, 0.47, s * d * 0.497, w + 0.06, 0.137, 0.164, BLACK, 0.029)
-        box(0, 0.59, s * (d / 2 + 0.014), 0.386, 0.156, 0.046, LABEL)
-        box(s * w * 0.448, 1.159, -0.16, 0.044, 0.516, 0.093, m)
-        for t in [-1, 1]:
-            roller(s * w * 0.476, 0.33, t * d * 0.319, 0.321, 0.185)
-            box(
-                s * w * 0.338, 0.726, t * (d / 2 + 0.012), 0.316, 0.155, 0.035, IVORY if t > 0 else RED, 0.012
-            )
-            box(s * w * 0.497, 0.862, t * 0.465, 0.031, 0.027, 0.177, STEEL)
-    box(0, 0.773, d / 2 + 0.01, 0.658, 0.156, 0.042, INK)
-    slats(0, 0.72, d / 2 + 0.036, 0.56, 5, 0.023)
+    # Four different roof lines on bodies built from a run of transverse
+    # sections. The arches are cut into the sides above each tire.
+    family=k%4
+    body=72+R.randrange(8)
+    length=span(1.996,2.201) - (0.092 if family==2 else 0)
+    half=span(.842,.889)
+    high=span(1.344,1.439) + [-.043,0,.059,.106][family]
+    rear,front,back,wind=[
+        (-.662,.532,-.307,.164),
+        (-.643,.529,-.402,.203),
+        (-.829,.493,-.614,.137),
+        (-.856,.512,-.754,.193),
+    ][family]
+    rear,front,back,wind=[(n+span(-.027,.027))*length for n in (rear,front,back,wind)]
+    waist=span(.846,.886)
+    arch=span(.352,.376)
+    r=arch-.042
+    wheel=length*span(.596,.634)
+    chrome=pick([STEEL, CHROME, INK])
+    hub=pick([GREY,STEEL,IVORY])
+    spokes=R.choice([4,5,6,8])
+    belt=pick([RUBBER,body,INK])
+    single=family in (0,2) and k%3!=0
+
+    def edge(z):
+        t=abs(z)/length
+        return half-.021*t*t-.091*max(0,(t-.861)/.139)**2
+
+    def deck(z):
+        if z>front:
+            return waist-.092*((z-front)/(length-front))**1.28
+        if z<rear:
+            return waist-.048*((z-rear)/(length+rear))**2
+        return waist
+
+    def lip(z):
+        t=abs(z)-wheel
+        return r+math.sqrt(max(0,arch*arch-t*t)) if abs(t)<=arch+.00001 else .241
+
+    # Keep both mesh levels on the same profile, with extra edges around
+    # the wheel wells, hood, rear quarters and roof on the full model.
+    ribs=[-length,-.974*length,0,.974*length,length]
+    steps=6 if compact else 12
+    for s in (-1,1):
+        ribs.extend([s*(wheel+arch+.035),s*(wheel-arch-.035)])
+        ribs.extend([s*wheel+arch*cos(pi*i/steps) for i in range(steps+1)])
+        if not compact:ribs.extend([s*length*.89,s*length*.94,s*.422])
+    previous=None
+    for z in sorted(set(round(z,4) for z in ribs)):
+        if abs(z)>length+.0004: continue
+        x=edge(z)
+        y=deck(z)
+        low=lip(z)
+        crown=.042
+        section=[(x-.021,low),(x+.003,low+.028),(x,y-.073),(x-.061,y),(0,y+crown)]
+        if not compact:
+            section=[section[0],section[1],(x+.009,(y+low)*.5),section[2],
+                     (x-.014,y-.026),section[3],(x-.11,y+.013),(x*.55,y+.034),section[-1]]
+        row=[add((-a,b,z)) for a,b in section]+[add((a,b,z)) for a,b in section[-2::-1]]
+        if previous is None:
+            face(row,body)
+        else:
+            for j in range(len(row)-1):
+                face([previous[j],row[j],row[j+1],previous[j+1]],body,True)
+        previous=row
+    face(previous[::-1],body)
+    box(0,.249,0,1.52,.148,2*length-.16,INK,.021)
+
+    # Shared rails keep the glazing in the quarter lights continuous with
+    # the two angled windscreens even on the longer wagon.
+    def corner(side,end,t):
+        start=rear if end<0 else front
+        finish=back if end<0 else wind
+        return v(side*(half-.074-.091*t),waist-.027+(high-waist-.032)*t,start+(finish-start)*t)
+
+    def sidepanel(s,u,t):
+        return corner(s,-1,t).lerp(corner(s,1,t),u)+v(s*.016*sin(t*pi),0,0)
+
+    def pane(end,u,t):
+        return corner(-1,end,t).lerp(corner(1,end,t),u)+v(0,.024*sin(u*pi),end*.072*sin(u*pi))
+
+    def surface(point,us,ts,mat,reverse=False):
+        prev=None
+        for t in ts:
+            row=[add(point(u,t)) for u in us]
+            if prev:
+                for j in range(len(row)-1):
+                    ids=[prev[j],prev[j+1],row[j+1],row[j]]
+                    face(ids[::-1] if reverse else ids,mat,True)
+            prev=row
+
+    def roof(u,t):
+        a,b=pane(-1,u,1),pane(1,u,1)
+        return a.lerp(b,t)+v(0,.044*sin(pi*t),0)
+
+    rails=[0,.48,1] if compact else [0,.055,.232,.5,.768,.945,1]
+    surface(roof,rails,[0,.226,.76,1],body,True)
+    for s in (-1,1):
+        surface(lambda u,t:pane(s,u,t),rails,[0,1],GLAZING,s<0)
+        # Hood and trunk lips cover the seam at the foot of each windscreen.
+        for b in (0,1):
+            edgepath=[pane(s,u,b) for u in rails]
+            cable(edgepath,.023 if b else .032,body if b else RUBBER,6)
+        if not compact:
+            for x in (.116,.482):
+                if s<0 and (family<2 or x>.4):continue
+                cable([pane(s,x,.027)+v(0,.006,s*.009),pane(s,x+.161,.124)+v(0,.008,s*.012),
+                       pane(s,x+.392,.179)+v(0,.008,s*.009)],.008,RUBBER,4)
+                cable([pane(s,x+.096,.143)+v(0,.002,s*.014),pane(s,x+.487,.199)+v(0,.008,s*.014)],.01,INK,5)
+            if s<0 and family in (0,1):
+                for j in range(1,9):
+                    cable([pane(s,u,.09*j+.061)+v(0,0,s*.0015) for u in (.045,.249,.5,.751,.955)],.0016,LEATHER,3)
+        split=.389 if single else .532
+        posts=[0,.051,split-.021,split+.021,.969,1]
+        rungs=[0,1] if compact else [0,.13,.88,1]
+        for j,material in enumerate([body,GLAZING,INK,GLAZING,body]):
+            surface(lambda u,t:sidepanel(s,u,t),posts[j:j+2],rungs,material,s>0)
+        for t in (.034,.979):
+            cable([sidepanel(s,u,t) for u in (0,.47,1)],.027,chrome if t<.5 else body,6)
+        for u in (0,1):
+            cable([sidepanel(s,u,t) for t in rungs],.037,body,6)
+        for u in ([] if single else [.098])+[split+.052]:
+            z=sidepanel(s,u,0).z
+            box(s*(half+.008),waist-.113,z,.018,.042,.169,RUBBER)
+            box(s*(half+.022),waist-.102,z,.027,.019,.114,chrome)
+        for u in ([split,.947] if single else [.093,split,.947]):
+            z=sidepanel(s,u,0).z
+            cable([(s*(edge(z)-.023),waist-.027,z),(s*(edge(z)+.001),waist-.101,z),
+                   (s*(edge(z)+.011),max(.288,lip(z)+.011),z)],.006,INK,4)
+        # Thin rubber moldings between the fenders.
+        box(s*(half+.009),.501,0,.025,.065,2*(wheel-arch-.03),belt,.009)
+        box(s*(half-.026),.234,0,.051,.074,2*(wheel-arch-.03),body)
+        # A pair of folded mirrors just ahead of the front windows.
+        arm=sidepanel(s,.904,.133)
+        pipe(arm,arm+v(.142*s,.021,-.07),.024,INK,7)
+        oval(arm.x+.171*s,arm.y+.065,arm.z-.064,.103,.058,.074,body,9,5,.55)
+        if not compact:oval(arm.x+.168*s,arm.y+.061,arm.z-.124,.081,.046,.011,GLASS,8,4,.61)
+
+        for end in (-1,1):
+            z=wheel*end
+            # Tire, rim lip, stamped wheel cover and five lug nuts.
+            with local(trans((s*(half-.079),r,z)) @ rz(-s*pi/2)):
+                spindle(0,-.143,0,r,.231,RUBBER,20 if compact else 28)
+                spindle(0,.088,0,r*.736,.019,hub,18,.618*r)
+                spindle(0,.104,0,r*.534,.012,INK,14)
+                spindle(0,.114,0,.084,.018,hub,10,.066)
+                if not compact:
+                    ring(0,.067,0,r-.045,.044,RUBBER,21,6)
+                    ring(0,.109,0,r*.667,.011,chrome,19,5)
+                    for j in range(spokes):
+                        with local(ry(2*pi*j/spokes+.32)):
+                            with local(rz(-.087)):
+                                box(.129,.132,0,.137,.019,.058,hub)
+                    for j in range(5):
+                        a=j*2*pi/5
+                        spindle(.051*cos(a),.13,.051*sin(a),.009,.01,STEEL,5)
+            if not compact:
+                path=[]
+                for i in range(steps+1):
+                    q=z+arch*cos(i*pi/steps)
+                    path.append((s*edge(q),r+.021+arch*sin(i*pi/steps),q))
+                cable(path,.018,belt,5)
+        # Nose and tail share the bumper envelope. Recess the number plate.
+        z=length*s
+        box(0,.412,z,half*1.864,.209,.166,belt,.04)
+        box(0,.297,z,.921,.086,.119,INK,.017)
+        box(0,.462,z+s*.068,half*1.714,.019,.052,chrome)
+        box(0,.421,z+s*.097,.439,.171,.021,INK)
+        box(0,.421,z+s*.111,.404,.148,.016,NUMBER)
+        if s>0:
+            box(0,.632,z+.017,.654,.201,.031,INK,.009)
+            for j in range(3 if compact else 6):
+                box(0,.551+j*.032,z+.042,.631,.009,.026,chrome)
+            oval(0,.638,z+.061,.043,.043,.017,STEEL,9,4)
+            if not compact:
+                for sign in (-1,1):
+                    cable([(sign*(edge(q)-.149),deck(q)+.02,q) for q in (front+.027,1.34,1.661, length-.098)],.005,INK,4)
+                    box(.492*sign,.355,z+.087,.161,.065,.026,LENS,.01)
+        else:
+            box(0,.59,z-.024,1.072,.103,.025,INK)
+            box(0,.788,z-.019,.148,.048,.02,chrome)
+            if family>=2:
+                box(0,high-.058,back-.062,.286,.036,.051,REFLECTOR)
+        for side in (-1,1):
+            x=side*half*.636
+            box(x,.655,z+s*.014,.397,.182,.046,INK,.017)
+            box(x-side*.031,.659,z+s*.042,.289,.137,.056,LENS if s>0 else REFLECTOR,.013)
+            box(x+side*.153,.659,z+s*.038,.067,.137,.044,FLASHER,.014)
+            if not compact:
+                box(x,.557,z+s*.031,.369,.009,.029,chrome)
+                if s<0:box(x-side*.12,.661,z-.074,.057,.102,.011,LENS)
+    if family==3:
+        for s in (-1,1):
+            x=s*half*.615
+            cable([(x,high-.021,back+.109),(x,high+.069,back+.198),
+                   (x,high+.069,wind-.204),(x,high-.008,wind-.107)],.021,INK,6)
+        if not compact:
+            for z in (back+.327,wind-.303):
+                box(0,high+.071,z,half*1.28,.022,.073,STEEL)
 
 
 def hydrant(k):
@@ -1550,7 +1735,342 @@ def tractor(k):
     spindle(-0.295, 1.761, 0.947, 0.108, 0.075, RUBBER)
 
 
+def duck(k):
+    # Vinyl bath toy with an offset, rolled bill, two moulded wings
+    # and a raised tail. The seam under the belly marks the waterline.
+    body = TINT
+    edge = pick([RED, ORANGE, ORANGE, AMBER])
+    w = span(0.267, 0.332)
+    r = span(0.189, 0.224)
+    y = span(0.47, 0.504)
+    oval(0, 0.205, -0.062, w, 0.216, 0.398, body, 24, 12, 0.876)
+    oval(0, 0.248, -0.325, w * 0.753, 0.157, 0.201, body, 16, 8)
+    with local(trans((0, 0.296, -0.432)) @ rx(span(0.53, 0.74))):
+        oval(0, 0, 0, 0.124, 0.082, 0.182, body, 12, 7)
+    with local(trans((0, y, 0.209)) @ ry(span(-0.205, 0.205)) @ rz(span(-0.054, 0.054))):
+        oval(0, 0, 0, r, r, r, body, 22, 12)
+        oval(0, -0.045, r, 0.131, 0.04, 0.112, edge, 14, 8, 0.83)
+        oval(0, -0.082, r, 0.107, 0.027, 0.113, edge, 14, 6, 0.85)
+        for s in [-1, 1]:
+            with local(ry(s * 0.869)):
+                oval(0, 0.037, r * 0.95, 0.027, 0.037, 0.016, BLACK, 10, 6)
+                if not compact:
+                    oval(0.009, 0.048, r * 0.95 + 0.013, 0.009, 0.009, 0.005, WHITE, 7, 4)
+        if k % 3 == 0:
+            oval(0, r * 0.963, -0.018, 0.071, 0.042, 0.085, body, 10, 6)
+    for s in [-1, 1]:
+        with local(trans((s * w * 0.882, 0.227, -0.069)) @ rx(0.22)):
+            oval(0, 0, 0, w * 0.256, 0.109, 0.218, body, 14, 7)
+            if not compact:
+                for i in range(3):
+                    oval(0.05 * s, 0.03 - i * 0.032, -0.039 + i * 0.023, 0.024, 0.031, 0.134, body, 9, 5)
+
+
+def lifering(k):
+    # Buoyant cork ring, white canvas straps and a scalloped grab line.
+    rad, tube = span(0.314, 0.357), span(0.081, 0.103)
+    paint = pick([ORANGE, RED, AMBER])
+    count = 4 + (k % 13 == 6)
+    n = 6 if compact else 12
+    sides = 6 if compact else 12
+    prev = []
+    for i in range(count * n + 1):
+        a = i * 2 * pi / (count * n)
+        wrap = (i % n) <= n // 3
+        band = tube + (0.003 if wrap else 0)
+        row = []
+        for j in range(sides):
+            u = j * 2 * pi / sides
+            r = rad + band * cos(u)
+            row.append(add((cos(a) * r, tube + band * sin(u), sin(a) * r)))
+        if prev:
+            for j in range(sides):
+                face(
+                    [prev[j - 1], prev[j], row[j], row[j - 1]], IVORY if 0 < i % n <= n // 3 else paint, True
+                )
+        prev = row
+    for j in range(count):
+        line = []
+        for i in range(n + 1):
+            a = (j + 0.162 + i / n) * 2 * pi / count
+            r = rad + tube * 0.913 + 0.083 * sin(i * pi / n)
+            line.append((cos(a) * r, tube + 0.019 * cos(a * 2), sin(a) * r))
+        cable(line, 0.009, IVORY, 5)
+
+
+def lounger(k):
+    # Woven webbing and an adjustable ratchet foot.
+    w, n = span(0.29, 0.37), 9 + k % 5
+    tape, rails = pick([SKY, TEAL, GREEN, RED, BLUE]), pick([CHROME, WHITE, IVORY])
+    incline = span(0.37, 1.182)
+    for s in [-1, 1]:
+        x = s * w
+        for z in [0.758, -0.414]:
+            pipe((x, 0.327, z - 0.091), (x, 0.021, z), 0.019, rails)
+            pipe((x, 0.02, z), (x, 0.327, z + 0.164), 0.019, rails)
+            pipe((x - 0.034, 0.024, z), (x + 0.034, 0.024, z), 0.028, BLACK, 10)
+        pipe((x, 0.337, -0.486), (x, 0.337, 1.073), 0.023, rails)
+        pipe((x, 0.322, 0.38), (x, 0.528, 0.38), 0.018, rails)
+        pipe((x, 0.528, 0.38), (x, 0.528, -0.519), 0.018, rails)
+    for z in [-0.464, 1.057]:
+        pipe((-w, 0.332, z), (w, 0.332, z), 0.021, rails)
+    for i in range(n):
+        box(
+            0,
+            0.336,
+            -0.464 + (i + 0.5) * 1.534 / n,
+            w * 2,
+            0.027,
+            1.382 / n,
+            IVORY if i % 3 == 0 else tape,
+            0.005,
+        )
+    with local(trans((0, 0.344, -0.482)) @ rx(incline)):
+        for s in [-1, 1]:
+            pipe((w * s, 0, 0), (w * s, 0, -0.793), 0.023, rails)
+        pipe((-w, 0, -0.794), (w, 0, -0.794), 0.021, rails)
+        for i in range(7):
+            box(0, 0, -0.063 - i * 0.109, 2 * w, 0.023, 0.099, IVORY if i % 3 == 0 else tape, 0.004)
+        if k % 2:
+            oval(0, 0.053, -0.641, w * 0.74, 0.078, 0.105, LINEN, 14, 6, 0.591)
+
+
+def projector(k):
+    # Two stamped steel spools, supply arm, focus tube, cooling vents.
+    side = pick([TEAL, GREY, OLIVE, IVORY, RED])
+    size = span(0.153, 0.199)
+    box(0, 0.043, 0, 0.659, 0.081, 0.356, INK, 0.014)
+    box(0, 0.231, -0.038, 0.586, 0.332, 0.248, side, 0.016)
+    box(-0.142, 0.262, 0.094, 0.262, 0.191, 0.029, BLACK, 0.009)
+    for i in range(6):
+        box(-0.141, 0.185 + i * 0.031, 0.115, 0.235, 0.014, 0.024, STEEL, 0.003)
+    for s in [-1, 1]:
+        a = span(0.41, 0.71)
+        x, y = 0.129 * s + s * 0.387 * sin(a), 0.299 + 0.387 * cos(a)
+        pipe((s * 0.129, 0.299, 0), (x, y, 0), 0.036, side)
+        pipe((x, y, -0.033), (x, y, 0.139), 0.029, INK)
+        pipe((x, y, 0.019), (x, y, 0.085), size * span(0.608, 0.965), RUBBER, 26)
+        with local(trans((x, y, 0.084)) @ rx(pi * 0.5)):
+            ring(0, 0, 0, size, 0.011, STEEL, 26)
+            spindle(0, -0.011, 0, 0.041, 0.026, CHROME)
+            for i in range(3 + k % 4):
+                t = 2 * pi * i / (3 + k % 4)
+                pipe((0, 0, 0), (cos(t) * size, 0, sin(t) * size), 0.012, STEEL, 7)
+        pipe((x, y - size, 0.073), (0.137 * s, 0.169, 0.144), 0.006, BLACK)
+    pipe((0.223, 0.291, 0.077), (0.435, 0.291, 0.077), 0.076, BLACK, 16)
+    for x in [0.313, 0.388, 0.425]:
+        pipe((x, 0.291, 0.077), (x + 0.016, 0.291, 0.077), 0.089, CHROME, 18)
+    pipe((0.438, 0.291, 0.077), (0.449, 0.291, 0.077), 0.064, TUBE, 18)
+    for x in [-0.102, 0.004, 0.12]:
+        pipe((x, 0.149, 0.053), (x, 0.149, 0.161), 0.025, STEEL)
+    box(0.228, 0.163, 0.105, 0.035, 0.035, 0.035, LED)
+
+
+def pony(k):
+    # A carved carousel jumper in profile. Both front feet tuck up,
+    # rear hocks extend, with the bit and reins returning to the saddle.
+    body = pick([IVORY, TAN, WALNUT, WOOD, BLACK, WHITE, OAK])
+    mane = pick([LEATHER, INK, IVORY, WALNUT])
+    saddle = pick([RED, EMERALD, NAVY, BLUE])
+    stride = span(0.192, 0.369)
+    neck = span(0.14, 0.39)
+    oval(0, 0.591, 0, 0.474, 0.195, 0.164, body, 18, 8)
+    oval(-0.281, 0.565, 0, 0.204, 0.212, 0.176, body, 14, 8)
+    oval(0.279, 0.569, 0, 0.182, 0.197, 0.167, body, 16, 7)
+    with local(trans((0.279, 0.631, 0)) @ rz(-neck)):
+        pipe((0, 0, 0), (0.044, 0.394, 0), 0.173, body, 16, 0.092)
+        oval(0.057, 0.383, 0, 0.139, 0.126, 0.118, body, 14, 8)
+        pipe((0.081, 0.392, 0), (0.281, 0.288, 0), 0.113, body, 14, 0.076)
+        oval(0.282, 0.287, 0, 0.086, 0.071, 0.082, body, 12, 6)
+        with local(trans((0.243, 0.299, 0)) @ rz(1.073)):
+            ring(0, 0, 0, 0.091, 0.014, saddle, 16)
+        for j in range(4):
+            oval(-0.126 + j * 0.027, 0.067 + j * 0.108, 0, 0.076, 0.096, 0.107, mane, 12, 5)
+        for s in [-1, 1]:
+            pipe((0.023, 0.433, 0.055 * s), (-0.003, 0.571, 0.078 * s), 0.047, body, 9, 0.008)
+            oval(0.109, 0.403, 0.103 * s, 0.022, 0.024, 0.017, BLACK, 9, 5)
+            oval(0.318, 0.306, 0.057 * s, 0.012, 0.011, 0.008, INK, 8, 4)
+            cable(
+                [(0.24, 0.295, 0.094 * s), (0.092, 0.076, 0.163 * s), (-0.326, 0.018, 0.208 * s)],
+                0.012,
+                saddle,
+            )
+    oval(-0.05, 0.747, 0, 0.203, 0.082, 0.197, saddle, 14, 7, 0.754)
+    for s in [-1, 1]:
+        oval(-0.051, 0.645, 0.154 * s, 0.172, 0.114, 0.047, saddle, 12, 6, 0.7)
+        oval(-0.063, 0.654, 0.195 * s, 0.039, 0.057, 0.011, BRASS)
+        for end in [-1, 1]:
+            knee = (end * (0.31 + stride * 0.51), 0.298 + 0.055 * s, 0.132 * s)
+            toe = (
+                end * (0.482 + 0.061 * s) - stride * (0.47 if end > 0 else 0.25),
+                0.073 + s * 0.041,
+                0.133 * s,
+            )
+            pipe((end * 0.269, 0.524, 0.114 * s), knee, 0.082, body, 10, 0.054)
+            oval(*knee, 0.061, 0.069, 0.059, body, 9, 5)
+            pipe(knee, toe, 0.049, body, 10, 0.033)
+            oval(*toe, 0.068, 0.051, 0.051, BLACK, 10, 5, 0.788)
+    for j in range(3):
+        cable(
+            [
+                (-0.402, 0.649, 0),
+                (-0.613, 0.641, 0.035 * j),
+                (-0.699, 0.484, 0.043 * j),
+                (-0.831, 0.436 + j * 0.071, 0.035 * j),
+            ],
+            0.043,
+            mane,
+        )
+
+
+def booth(k):
+    # Automatic photo booth with a slatted curtain and strip chute.
+    w = span(1.29, 1.481)
+    y = span(2.022, 2.193)
+    m = pick([IVORY, TEAL, RED, BLUE, AMBER])
+    cloth = pick([RED, BLUE, LEATHER, EMERALD])
+    box(0, 0.083, 0, w, 0.166, 0.946, INK, 0.018)
+    box(0, y * 0.5, -0.447, w, y, 0.069, m, 0.018)
+    box(w / 2 - 0.039, y * 0.5, 0, 0.078, y, 0.914, m, 0.013)
+    box(-w / 2 + 0.21, y * 0.5, 0, 0.42, y, 0.957, m, 0.021)
+    box(0, y - 0.043, 0, w, 0.183, 1.008, INK, 0.014)
+    box(0, y - 0.043, 0.51, w - 0.072, 0.119, 0.026, TUBE, 0.009)
+    box(-w / 2 + 0.21, 1.422, 0.486, 0.315, 0.581, 0.031, IVORY)
+    for i in range(3):
+        box(-w / 2 + 0.21, 1.254 + i * 0.168, 0.508, 0.246, 0.139, 0.021, SKY if i == 1 else GREY)
+    box(-w / 2 + 0.21, 0.886, 0.491, 0.316, 0.106, 0.12, INK, 0.012)
+    box(-w / 2 + 0.21, 0.868, 0.565, 0.142, 0.026, 0.044, WHITE)
+    pipe((-w / 2 + 0.39, y - 0.195, 0.358), (w / 2 - 0.066, y - 0.195, 0.358), 0.016, CHROME)
+    n = 7 + k % 5
+    for i in range(n):
+        x = 0.414 - w / 2 + (i + 0.5) * (w - 0.51) / n
+        oval(
+            x,
+            0.515 + (y - 0.732) * 0.5,
+            0.361 + (i % 2) * 0.035,
+            (w - 0.47) / n * 0.673,
+            (y - 0.732) * 0.5,
+            0.044,
+            cloth,
+            10,
+            6,
+            0.324,
+        )
+    spindle(0.141, 0.153, 0, 0.041, 0.484, CHROME)
+    spindle(0.141, 0.617, 0, 0.206, 0.074, INK, 18)
+    box(-w * 0.5 + 0.291, 1.067, 0.489, 0.029, 0.074, 0.039, LED)
+
+
+def dish(k):
+    # Open parabolic reflector with concentric ribs, LNB and tripod.
+    r, depth = span(0.633, 0.87), span(0.211, 0.372)
+    m = pick([IVORY, GREY, WHITE, STEEL, SKY])
+    n = 14 if compact else 28
+    with local(trans((0, r + 0.209, 0)) @ rx(-span(0.19, 0.78))):
+        with local(rx(pi * 0.5)):
+            rows = []
+            for j in range(6):
+                u = 0.054 + 0.946 * j / 5
+                row = []
+                for i in range(n):
+                    a = i * 2 * pi / n
+                    row.append(add((cos(a) * r * u, depth * u * u, sin(a) * r * u)))
+                if j:
+                    for i in range(n):
+                        face([row[i - 1], rows[-1][i - 1], rows[-1][i], row[i]], m, True)
+                        face([row[i], rows[-1][i], rows[-1][i - 1], row[i - 1]], STEEL, True)
+                rows.append(row)
+            ring(0, depth, 0, r, 0.021, CHROME, 32)
+            spindle(0, -0.073, 0, 0.102, 0.206, STEEL)
+            spindle(0, r * 0.741, 0, 0.076, 0.107, BLACK)
+            spindle(0, r * 0.797, 0, 0.067, 0.062, IVORY)
+            for i in range(3):
+                a = i * 2 * pi / 3
+                pipe((r * sin(a), depth, r * cos(a)), (0, r * 0.827, 0), 0.014, STEEL, 7)
+            for i in range(8):
+                a = i * pi / 4
+                cable(
+                    [
+                        (sin(a) * r * t, depth * t * t - 0.022, cos(a) * r * t)
+                        for t in [0, 0.25, 0.5, 0.75, 1]
+                    ],
+                    0.02,
+                    GREY,
+                )
+    for i in range(3):
+        a = i * 2 * pi / 3
+        pipe((0.48 * sin(a), 0, 0.48 * cos(a) - 0.102), (0, r * 0.721, -0.118), 0.029, STEEL)
+    spindle(0, r * 0.629, -0.118, 0.051, r * 0.371 + 0.286, STEEL)
+
+
+def swing(k):
+    # Empty playground seat. The top eyes share a pivot at ground + 1.94.
+    width, m = span(0.467, 0.625), pick([RUBBER, WOOD, RED, BLUE])
+    box(0, 0.033, 0, width, 0.066, 0.251, m, 0.021)
+    for s in [-1, 1]:
+        x = (width / 2 - 0.041) * s
+        cable([(x, 0.044, -0.096), (x, 0.33, 0), (x, 0.044, 0.096)], 0.011, CHROME)
+        if compact:
+            pipe((x, 0.312, 0), (x, 1.94, 0), 0.011, STEEL)
+        else:
+            for i in range(21):
+                with local(
+                    trans((x, 0.335 + 0.078 * i, 0))
+                    @ ry(pi * 0.5 * (i % 2))
+                    @ rx(pi * 0.5)
+                    @ scale(0.426, 1, 1)
+                ):
+                    ring(0, 0, 0, 0.046, 0.006, STEEL, 10, 4)
+        pipe((x - 0.046, 1.94, 0), (x + 0.046, 1.94, 0), 0.026, BRASS, 12)
+        if k % 3 == 1:
+            spindle(x, 0.328, 0, 0.021, 0.393, AMBER)
+
+
+def gas(k):
+    # Two-hose roadside petrol pump, mechanical number register and cap.
+    w, h = span(0.634, 0.761), span(1.643, 1.793)
+    m = pick([RED, BLUE, TEAL, AMBER, IVORY, OLIVE])
+    box(0, 0.082, 0, w + 0.122, 0.164, 0.571, INK, 0.022)
+    box(0, h * 0.5, 0, w, h, 0.523, m, 0.046)
+    box(0, h - 0.341, 0, w + 0.018, 0.57, 0.551, IVORY, 0.023)
+    box(0, h - 0.32, 0.28, w - 0.086, 0.383, 0.027, INK, 0.008)
+    for j in range(5):
+        box((j - 2) * 0.085, h - 0.274, 0.302, 0.068, 0.134, 0.019, LABEL)
+        box((j - 2) * 0.085, h - 0.274, 0.314, 0.038, 0.009, 0.006, GREY)
+    for s in [-1, 1]:
+        x = s * (w * 0.5 + 0.044)
+        cable(
+            [
+                (x - s * 0.092, h - 0.194, 0),
+                (x + s * 0.074, h - 0.102, 0),
+                (x + s * 0.168, h - 0.237, 0),
+                (x + s * 0.159, 0.356, 0.016),
+                (x + s * 0.116, 0.236, 0.111),
+                (x, 0.323, 0.149),
+                (x, 0.899, 0.15),
+            ],
+            0.019,
+            BLACK,
+        )
+        pipe((x, 0.876, 0.15), (x, 1.134, 0.107), 0.046, INK)
+        pipe((x, 1.119, 0.107), (x - 0.089 * s, 1.252, 0), 0.027, STEEL)
+    spindle(0, h - 0.051, 0, 0.124, 0.143, CHROME, 14)
+    oval(0, h + 0.246, 0, 0.199, 0.199, 0.085, TUBE, 20, 9, 0.939)
+    with local(trans((0, h + 0.246, 0)) @ rx(pi * 0.5)):
+        ring(0, 0, 0, 0.197, 0.017, m, 24)
+    box(0, h + 0.246, 0.088, 0.291, 0.059, 0.014, m)
+
+
 kinds = {
+    "pony": pony,
+    "booth": booth,
+    "dish": dish,
+    "swing": swing,
+    "gas": gas,
+    "duck": duck,
+    "lifering": lifering,
+    "lounger": lounger,
+    "projector": projector,
     "drift": drift,
     "tractor": tractor,
     "hay": hay,

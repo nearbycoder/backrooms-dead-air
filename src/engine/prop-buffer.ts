@@ -81,6 +81,7 @@ export async function assemble(items: Model[], base?: string, compact = false) {
     uv[2 * i] = half(src[j + 6])
     uv[2 * i + 1] = half(src[j + 7])
     lux[2 * i] = -1
+    lux[2 * i + 1] = src[j + 9]
     for (let k = 0; k < 4; k++) {
       surface[4 * i + k] = half(src[j + 13 + k])
       response[4 * i + k] = half(src[j + 17 + k])

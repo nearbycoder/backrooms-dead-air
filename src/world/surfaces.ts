@@ -17,6 +17,7 @@ export const LAYERS = [
   'peel',
   'tile',
   'hide',
+  'tuft',
 ] as const
 type Layer = (typeof LAYERS)[number]
 export const STYLE = {
@@ -49,7 +50,6 @@ export const STYLE = {
   snow: 26,
   crag: 27,
   sandstone: 28,
-  crop: 29,
   track: 30,
   facade: 31,
   beacon: 32,
@@ -63,6 +63,12 @@ export const STYLE = {
   trail: 40,
   pine: 41,
   spruce: 42,
+  diffuser: 43,
+  dial: 44,
+  enamel: 45,
+  autoGlass: 46,
+  lens: 47,
+  numberPlate: 48,
 } as const
 export type Finish = {
   color: number

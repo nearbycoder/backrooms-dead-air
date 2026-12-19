@@ -178,11 +178,11 @@ export class Doorway {
       if (!part.scene.visible) continue
       props.update(fx.time, false, e.level < 2)
       if (part === p || e.level >= 2) e.sunlight(part)
+      part.sky?.prepare(e.gl, fx.time, e.level)
       part.set({
         uTime: fx.time,
         uLevel: close ? e.level : Math.min(2, e.level),
         uBounce: Number(fx.bounce),
-        uRange: p.room.spec.exterior ? 164 : e.q.distance,
         uViewHaze: p.haze,
         uViewFog: p.room.spec.fog,
         uPass: 0,
@@ -197,6 +197,7 @@ export class Doorway {
         uTorchGI: Number(e.q.bounce > 0),
         uFlicker: fx.flicker,
         uMotionMap: 0,
+        uAreaCount: 0,
         uBreaker: this.quiet,
       })
     }
@@ -216,6 +217,7 @@ export class Doorway {
         uHasSun: !!p.sunTarget,
         uSunMap: p.sunTarget?.depthTexture ?? null,
         uSunVP: p.sunMatrix,
+        uPane: p.sunPane,
         uSun: p.sun,
         uSunPower: p.day,
         uSunCenter: p.scene.position,

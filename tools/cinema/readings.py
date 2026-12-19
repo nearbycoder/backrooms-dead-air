@@ -29,6 +29,7 @@ female = {"af_nicole": 0.62, "af_bella": 0.24, "af_heart": 0.14}
 male = {"am_michael": 0.62, "am_fenrir": 0.23, "am_echo": 0.15}
 
 
+june = {"af_sarah": 0.61, "af_bella": 0.21, "af_heart": 0.18}
 caller = {"am_eric": 0.52, "am_adam": 0.23, "am_echo": 0.25}
 
 
@@ -80,8 +81,10 @@ def handset(pcm, rate, seed):
     line = 0.011 * noise + 0.006 * np.sin(t * 2 * np.pi * 419)
     for at in [0.029, 0.099, t[-1] - 0.19, t[-1] - 0.126]:
         tail = t - at
-        line += (tail > 0) * np.exp(-138 * np.maximum(0, tail)) * (
-            0.29 * noise + 0.31 * np.sin(2 * np.pi * 1651 * tail)
+        line += (
+            (tail > 0)
+            * np.exp(-138 * np.maximum(0, tail))
+            * (0.29 * noise + 0.31 * np.sin(2 * np.pi * 1651 * tail))
         )
     return signal.sosfilt(band, speech + line * (0.1 + on)).astype("<f4")
 
@@ -92,17 +95,27 @@ for rec in script:
     if sys.argv[1:] and name not in sys.argv[1:]:
         continue
     master = name.startswith("reel")
-    phone = name.startswith("call-")
+    message = name.startswith("channel-")
+    phone = name.startswith("call-") or message
     text = rec["text"].replace("418", "four eighteen").replace("HOME", "home").replace("’", "'")
     pcm, rate = speaker.create(
         text,
-        voice=voice(caller if phone else male if master else female),
-        speed=0.984 if phone else 0.945 if master else 0.919,
+        voice=voice(june if message else caller if phone else male if master else female),
+        speed=0.931 if message else 0.984 if phone else 0.945 if master else 0.919,
         sentence_pause=0.41,
         clause_pause=0.16,
     )
     seed = int(hashlib.sha256(name.encode()).hexdigest()[:8], 16)
     result = handset(pcm, rate, seed) if phone else print_through(pcm, rate, seed, master)
+    if message:
+        # The answering machine tape adds head rumble, a small delay
+        # and a slow pitch drift after the signal leaves the phone line.
+        result = print_through(result, rate, seed + 7, False)
+        t = np.arange(round(0.31 * rate)) / rate
+        tone = (
+            np.sin(2 * np.pi * 852 * t) * 0.117 * np.minimum(1, np.maximum(0, np.minimum(t, 0.16 - t) * 160))
+        )
+        result = np.concatenate([tone, result]).astype("<f4")
     subprocess.run(
         [
             "ffmpeg",

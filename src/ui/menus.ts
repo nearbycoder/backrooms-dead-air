@@ -1,10 +1,11 @@
+import { media } from './media'
 import { offersHDR } from '../engine/display'
 import { readRun } from '../game/save'
 import { destinations } from '../world/outside/destinations'
 import { sites } from '../world/sites'
 import { names, escapeTip } from '../game/field-guide'
 import { records } from '../game/tapes'
-import { presets, qualitySize, initialLevel } from '../engine/quality'
+import { presets, coverageSamples, qualitySize, initialLevel } from '../engine/quality'
 import { type Preferences, $, touchDevice, stamp } from './config'
 import type { Session } from '../game/session'
 import { icon } from './icons'
@@ -16,6 +17,7 @@ type Go =
   | 'new'
   | 'seek'
   | 'tune'
+  | 'broadcast'
   | 'resume'
   | 'back'
   | 'play'
@@ -75,25 +77,27 @@ export class Menus {
       if (button) go(button.dataset.to as Go)
     })
   }
+  private disposeAlbum?: () => void
   private replay(button: HTMLButtonElement) {
+    this.content.querySelector('audio')?.pause()
     this.stopVideo()
     const video = document.createElement('video')
     video.controls = true
     video.playsInline = true
     video.className = 'tape'
     video.setAttribute('aria-label', button.closest('details')!.querySelector('summary')!.textContent!)
-    const url = './media/recordings/' + button.dataset.replay
+    const url = 'recordings/' + button.dataset.replay
     const track = document.createElement('track')
     track.kind = 'captions'
     track.label = 'English'
     track.srclang = 'en'
-    track.src = url + '.vtt'
+    track.src = media(url + '.vtt')
     video.append(track)
     video.volume = this.prefs.volume
     video.muted = !this.prefs.audio
     button.hidden = true
     button.after(video)
-    video.src = url + '.mp4'
+    video.src = media(url + '.mp4')
     if (this.prefs.subtitle || !this.prefs.audio) track.track.mode = 'showing'
     video.focus({ preventScroll: true })
     video.scrollIntoView({ block: 'nearest' })
@@ -115,12 +119,16 @@ export class Menus {
     }
   }
   hide() {
+    this.disposeAlbum?.()
+    this.disposeAlbum = undefined
     this.stopVideo()
     this.modal.close()
     this.page = undefined
     this.content.innerHTML = ''
   }
   open(page: Screen) {
+    this.disposeAlbum?.()
+    this.disposeAlbum = undefined
     this.stopVideo()
     this.page = page
     this.modal.classList.toggle('cinema', page === 'trailer')
@@ -173,6 +181,7 @@ export class Menus {
         '<p>The radio points straight at the signal. For help finding a way through the maze, turn on <b>Guide radio through passages</b> in Settings. The distance always measures a straight line.</p>' +
         '<p>Some doorways lead outside. Walk through one to explore, find a photograph and follow the signal back.</p>' +
         '<p>Eight enormous landmarks hold optional master reels. Choose Track master reels in the tape log to hunt for them. Recovering all eight changes the ending.</p>' +
+        '<p>Open Channel 09 in the tape log to track 64 moving scenes. Center one and hold still for two seconds. Recording all eight in a district restores a message. Your album survives each run on this device when storage is available.</p>' +
         '<p>Something listens for running footsteps. Break its line of sight, switch off your light, and move quietly. Getting caught ends the run.</p>' +
         ctrl
           .map(([k, v]) =>
@@ -189,7 +198,7 @@ export class Menus {
         '<p>October 14, 1998. You’re closing up After Hours Video when a tape comes through the return slot. Someone has filmed the stockroom from inside the wall.</p>' +
         '<p>Dead Air is an independent first-person survival horror game inspired by the Backrooms internet legend. The maze changes with every run.</p>' +
         '<p class="fine">This game includes sudden sounds, flashing lights and pursuit. You can reduce motion and disable flashes in Settings.</p>' +
-        '<p class="fine">Built with Three.js, Blender and original light transport code. Surface scans courtesy of <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>. <a href="https://github.com/nearbycoder/backrooms-dead-air" target="_blank" rel="noreferrer">View on GitHub</a>.</p>' +
+        '<p class="fine">Built with Three.js, Blender and original light transport code. <a href="./licenses/ltc.txt" target="_blank" rel="noreferrer">Panel lighting credits</a>. Surface scans courtesy of <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>. <a href="https://github.com/nearbycoder/backrooms-dead-air" target="_blank" rel="noreferrer">View on GitHub</a>.</p>' +
         '<div class="tools">' +
         button('guide', 'How to play') +
         button('back', 'Back', 'play') +
@@ -285,6 +294,7 @@ export class Menus {
               : 'Follow the static. Track the nearest missing tape with ' +
                 (g.controls.touch ? 'the signal button.' : g.controls.signalKey + '.')) +
         '</p>' +
+        g.channelUI.albumPanel(g) +
         (g.fallen || g.archive.count ? g.plans.planIndex(plans.length, g.archive) : '') +
         (g.hunt.encountered.size
           ? '<details class="entry" id="field-notes"><summary>Encounter notes<small>' +
@@ -339,9 +349,9 @@ export class Menus {
                     d.title +
                     '</small></summary><figure class="print"><img width="792" height="594" loading="lazy" alt="' +
                     d.title +
-                    '" src="./media/photos/' +
-                    d.id +
-                    '.webp"><figcaption>' +
+                    '" src="' +
+                    media('photos/' + d.id + '.webp') +
+                    '"><figcaption>' +
                     d.memory +
                     '</figcaption></figure></details>'
                   : row(
@@ -406,6 +416,9 @@ export class Menus {
         row('Distance', Math.round(g.player.dist) + ' m') +
         row('Sections visited', String(g.studied.size)) +
         (g.archive.count ? row('Floor plans across runs', g.archive.count + ' / 2,048') : '') +
+        (g.filming.album.have.size
+          ? row('Channel 09 across runs', g.filming.album.have.size + ' / 64')
+          : '') +
         row('Encounters survived', String(g.hunt.escaped)) +
         row('Photographs', g.crossings.photos.size + ' / 8') +
         row('Master reels', g.reels.size + ' / 8') +
@@ -416,7 +429,9 @@ export class Menus {
         '</div>'
     } else if (page === 'trailer') {
       html =
-        '<h2 id="dialogTitle" hidden>Dead Air trailer</h2><video controls playsinline autoplay preload="metadata" poster="./art/column.webp" aria-label="Dead Air gameplay trailer"><track kind="captions" label="English" srclang="en" src="./media/trailer.vtt"></video>'
+        '<h2 id="dialogTitle" hidden>Dead Air trailer</h2><video controls playsinline autoplay preload="metadata" poster="./art/column.webp" aria-label="Dead Air gameplay trailer"><track kind="captions" label="English" srclang="en" src="' +
+        media('trailer.vtt') +
+        '"></video>'
     } else if (page === 'error') {
       html =
         heading('Signal lost', 'Could not start') +
@@ -433,10 +448,11 @@ export class Menus {
         (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
       video.muted = !f.audio
       video.volume = f.volume
-      video.src = './media/' + (compact ? 'trailer-small' : 'trailer') + '.mp4'
+      video.src = media((compact ? 'trailer-small' : 'trailer') + '.mp4')
       if (!f.audio) video.textTracks[0].mode = 'showing'
     }
     if (page === 'log') {
+      if (g) this.disposeAlbum = g.channelUI.bindAlbum(g)
       if (g) g.plans.bindSurvey(plans, g.archive.plans)
       for (const row of this.content.querySelectorAll<HTMLDetailsElement>('details')) {
         row.ontoggle = () => {
@@ -491,7 +507,15 @@ export class Menus {
               : active === 0
                 ? 'Lowest load. Baked light and simple shadows.'
                 : active === 5
-                  ? 'Full display resolution and maximum effects.'
+                  ? coverageSamples(
+                      active,
+                      size.width,
+                      size.height,
+                      !!engine?.supportsCoverage,
+                      matchMedia('(pointer:coarse)').matches,
+                    )
+                    ? 'Full display resolution with 4× MSAA.'
+                    : 'Full display resolution and maximum effects.'
                   : 'Tunes shadows, reflections and light samples.')
         } else {
           input.parentElement!.querySelector('output')!.textContent =

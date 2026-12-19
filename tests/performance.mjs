@@ -16,6 +16,8 @@ const scenes = {
   winter: ['last-train', -5.1, 23.67, 0.435, 0.16, 1.62, false],
   crop: ['farrow', -2.83, 19.56, 0.018, 0.047, 1.61, false],
   square: ['bell-square', 0.51, 28.806, 0.041, 0.064, 1.59, false],
+  horizon: ['innings', 7.413, 30.12, 0.176, 0.384, 3.874, false],
+  clouds: ['hollow-point', -3.648, 5.686, 0.206, 0.844, 1.62, false],
   coast: ['hollow-point', 5.32, 20.81, 0.26, 0.02, 1.6, false],
   market: ['store', undefined, undefined, undefined, undefined, 1.62, false],
 }

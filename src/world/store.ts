@@ -58,7 +58,7 @@ function counter(r: Room) {
   r.box(3.22, 0.32, z + 0.48, 0.78, 0.12, 0.05, ink)
   r.shade(x, z, 3.23, 1.24, 0.78)
   r.model('register', 4.11, 1.096, 1.64, 0.15, 0)
-  r.model('crt', 5.98, 1.096, 1.73, -0.38, 3)
+  r.model('crt', 5.98, 1.096, 1.73, -0.38, 3).station = 'stockroom'
   r.model('phone', 4.86, 1.096, 1.78, -0.17, 2)
   r.model('mug', 3.54, 1.096, 1.62, 0.28, 13)
   for (let j = 0; j < 6; j++) {
@@ -70,8 +70,9 @@ function counter(r: Room) {
   r.wall(6.07, -1.27, 3.62, 0.43, ink, 0, 1.04)
   r.box(6.07, 1.071, -1.27, 3.79, 0.074, 0.65, melamine)
   r.model('officechair', 4.06, 0, 0.38, Math.PI - 0.19, 9)
-  for (let i = 0; i < 5; i++) {
-    r.model('crt', 4.65 + i * 0.66, 1.111, -1.23, r.r.range(-0.09, 0.09), i)
+  const stations = ['store', 'snow', 'bars', 'stockroom', 'standby'] as const
+  for (let i = 0; i < stations.length; i++) {
+    r.model('crt', 4.65 + i * 0.66, 1.111, -1.23, r.r.range(-0.09, 0.09), i).station = stations[i]
     r.shade(4.65 + i * 0.66, -1.23, 0.43, 0.35, 0.65, 1.117)
   }
   r.area([5.83, 1.42, -0.87], [2.2, 0, 0], [0, 0.42, 0], 0x5cceff, 2.8, false)

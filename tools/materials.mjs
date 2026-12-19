@@ -1,5 +1,6 @@
-// Build neutral albedo maps and pack tangent normals + roughness for the material array.
+// Build neutral albedo maps and pack tangent normals, roughness and displacement for the material array.
 import sharp from 'sharp'
+import { makeTufts } from './tufts.mjs'
 import { createHash } from 'node:crypto'
 import { mkdir, writeFile, readFile, access } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
@@ -55,7 +56,26 @@ async function prepare([name, id, chroma, contrast]) {
       .raw()
       .toBuffer()
   }
-  const [rgb, nor, rough] = await Promise.all(['Diffuse', 'nor_gl', 'Rough'].map(load))
+  const [rgb, nor, rough, ao, height] = await Promise.all(
+    ['Diffuse', 'nor_gl', 'Rough', 'AO', 'Displacement'].map(load),
+  )
+  // Scan authors use different physical scales and black levels. Keep
+  // the central 98% of the height samples, with a floor for very flat paint.
+  const percentile = (src, p) => {
+    const bins = new Uint32Array(256)
+    for (let i = 0; i < src.length; i += 3) bins[src[i]]++
+    let n = (src.length / 3) * p
+    for (let i = 0; i < 256; i++) {
+      n -= bins[i]
+      if (n <= 0) return i
+    }
+    return 255
+  }
+  const white = percentile(ao, 0.85)
+  const lo = percentile(height, 0.01),
+    hi = percentile(height, 0.99)
+  const center = (lo + hi) * 0.5,
+    span = Math.max(hi - lo, 28)
   const size = rgb.length / 3
   let avg = 0
   for (let i = 0; i < rgb.length; i += 3) avg += rgb[i] * 0.25 + rgb[i + 1] * 0.6 + rgb[i + 2] * 0.15
@@ -63,12 +83,18 @@ async function prepare([name, id, chroma, contrast]) {
   const out = Buffer.alloc(rgb.length)
   for (let i = 0; i < rgb.length; i += 3) {
     const lum = rgb[i] * 0.25 + rgb[i + 1] * 0.6 + rgb[i + 2] * 0.15
+    // Only add fine cavities to the neutral diffuse. Broad directional
+    // shadows and the contact of one object against another live in the bake.
+    const cavity = 1 - 0.33 * Math.max(0, 1 - ao[i] / white)
     for (let c = 0; c < 3; c++) {
       out[i + c] = Math.min(
         255,
         Math.max(
           0,
-          Math.round(166 + ((lum - avg) * contrast + (rgb[i + c] - lum) * chroma) * Math.min(1.7, 166 / avg)),
+          Math.round(
+            (166 + ((lum - avg) * contrast + (rgb[i + c] - lum) * chroma) * Math.min(1.7, 166 / avg)) *
+              cavity,
+          ),
         ),
       )
     }
@@ -78,16 +104,23 @@ async function prepare([name, id, chroma, contrast]) {
   await img(out)
     .webp({ quality: 85 })
     .toFile('public/materials/' + name + '.webp')
-  await img(nor)
-    .resize(512, 512)
-    .webp({ quality: 88, smartSubsample: true })
+  const packed = await img(nor).resize(512, 512).ensureAlpha().raw().toBuffer()
+  const relief = await img(height).resize(512, 512).raw().toBuffer()
+  // Alpha is lossless in a WebP. Reserve its low end so the RGB channels
+  // survive a round trip through a premultiplied canvas on Safari.
+  for (let i = 0; i < 512 * 512; i++) {
+    const h = 0.5 + (relief[i * 3] - center) / span
+    packed[4 * i + 3] = 95 + 8 * Math.round(Math.max(0, Math.min(1, h)) * 20)
+  }
+  await sharp(packed, { raw: { width: 512, height: 512, channels: 4 } })
+    .webp({ quality: 88, smartSubsample: true, alphaQuality: 100 })
     .toFile('public/materials/' + name + '-n.webp')
   console.log(name, id)
 }
 for (let i = 0; i < sources.length; i += 2) await Promise.all(sources.slice(i, i + 2).map(prepare))
 await writeFile(
   'docs/materials.md',
-  '# Surface scans\n\nThe following [Poly Haven](https://polyhaven.com/license) scans are CC0. Source maps are rebalanced and packed by `node tools/materials.mjs` before use.\n\n' +
+  '# Surface scans\n\nThe following [Poly Haven](https://polyhaven.com/license) scans are CC0. The offline builder `node tools/materials.mjs` balances the diffuse maps, applies fine-scale occlusion and packs tangent normals, roughness and height into a single texture. Compact maps omit the height channel. The additional loop-pile maps are generated from thread curves in `tools/tufts.mjs`.\n\n' +
     sources
       .map(
         ([name, id]) =>
@@ -105,4 +138,5 @@ await writeFile(
     '\n',
 )
 
+await makeTufts()
 await import('./compact.mjs')

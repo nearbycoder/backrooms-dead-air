@@ -50,7 +50,11 @@ try {
         for (const level of [3, 0]) {
           for (const rapid of [5, 2, 0, 1, level]) g.quality(rapid)
           const deadline = performance.now() + 9000
-          while (g.compact !== g.wantsCompact || g.active.compact !== g.wantsCompact) {
+          while (
+            g.compact !== g.wantsCompact ||
+            g.active.compact !== g.wantsCompact ||
+            g.active.data.compactLighting !== g.wantsCompact
+          ) {
             if (performance.now() > deadline) throw Error('Transition stalled')
             await new Promise(requestAnimationFrame)
           }

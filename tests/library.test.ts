@@ -61,8 +61,8 @@ test('every mesh decodes, has a distinct shape and uses valid indices and materi
     assert.equal(faces, info.triangles, kind)
   }
   assert.equal(shapes.size, total)
-  assert.equal(total, 3520)
-  assert.equal(Object.keys(library).length, 55)
+  assert.equal(total, 4096)
+  assert.equal(Object.keys(library).length, 64)
 })
 
 test('room props, signs and interaction coordinates all ship in the catalog', () => {
@@ -74,13 +74,22 @@ test('room props, signs and interaction coordinates all ship in the catalog', ()
     const r = generate(id)
     for (const f of r.rects)
       if (f.sign && !f.sign.startsWith('box:')) assert.ok(labels.has(f.sign), id + ' missing ' + f.sign)
+    if (r.tapes.length) {
+      const lamp = r.tapeLight
+      assert.equal(r.tapes.length, 1, id)
+      assert.ok(lamp, id)
+      assert.ok(r.lamps.indexOf(lamp) >= 0 && r.lamps.indexOf(lamp) < 31, id + ' missing tape light mask')
+      assert.equal(r.models.filter((m) => m.station === 'tape').length, 1, id)
+      assert.ok(!r.rects.some((f) => f.m.style === 17), id + ' shares a sampler with the theater projector')
+    }
     const indexed = (points as Record<string, number[][]>)[id]
     const actual = [r.tapes, r.phones, r.lifts, r.reels].map((items) => {
       const p = items[0]
       return p ? [p.x, p.z, p.y, p.a].map((n) => Number(n.toFixed(5))) : []
     })
     assert.deepEqual(indexed, actual, id)
-    for (const m of populate(r.models, 116)) {
+    const allModels = [...r.models, ...(r.installation?.moving.flatMap((m) => m.body.models) ?? [])]
+    for (const m of populate(allModels, 116)) {
       assert.ok(Object.hasOwn(library, m.kind), id + ' missing ' + m.kind)
       assert.ok(
         Number.isInteger(m.variant) && m.variant >= 0 && m.variant < 64,

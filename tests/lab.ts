@@ -93,6 +93,7 @@ async function view(
       )
     }
     g.use(id)
+    await Promise.all(Array.from(g.plates.values(), (p) => [p.waterReady, p.skyReady]).flat())
     g.trimCache()
     for (const plate of g.plates.values()) decor.push(new Decorations(plate, new Set()))
   }

@@ -1,10 +1,13 @@
 import * as T from 'three'
+import skylight from './shaders/skylight.glsl?raw'
 import { random } from '../world/math'
 import type { Engine } from './renderer'
 import type { Plate } from './plate'
 import { uniforms } from './optics'
 const count = 3808
 const vertexShader = `
+${skylight}
+uniform mat4 pane;
 uniform mat4 shaftVP;
 uniform mat4 beamVP;
 uniform sampler2D shaftDepth;
@@ -34,7 +37,7 @@ void main(){
     if(day&&max(abs(wp.x-center.x),abs(wp.z-center.z))<reach){
         vec3 q=(shaftVP*vec4(wp,1.)).xyz*.5+.5;
         if(all(greaterThan(q,vec3(0)))&&all(lessThan(q,vec3(1)))){
-            light+=solar*.135*step(q.z-.0005,texture(shaftDepth,q.xy).r);
+            light+=solar*throughGlass(pane,wp)*.135*step(q.z-.0005,texture(shaftDepth,q.xy).r);
         }
     }
     if(flash){
@@ -83,6 +86,7 @@ export class Dust {
         beamDepth: null,
         shaftDepth: null,
         shaftVP: null,
+        pane: null,
         day: false,
         flash: false,
         center: new T.Vector3(),
@@ -118,6 +122,7 @@ export class Dust {
     u.scale.value = Math.min(g.height / 910, 2.1)
     u.beamVP.value = g.torchVP
     u.beamDepth.value = flash ? g.torchRT.depthTexture : null
+    u.pane.value = sun?.sunPane ?? g.torchVP
     u.shaftVP.value = sun?.sunMatrix ?? g.torchVP
     u.shaftDepth.value = sun?.sunTarget?.depthTexture ?? null
     u.solar.value = sun?.day ?? g.zero

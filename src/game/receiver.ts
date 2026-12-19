@@ -3,6 +3,7 @@ import { beside, type Target } from './records'
 import type { Section } from '../world/atlas'
 import { key, HALF, SIZE } from '../world/grid'
 import { clamp, turn, Q } from '../world/math'
+import { channels } from '../world/channel/library'
 import { passages } from '../world/gates'
 
 interface Point {
@@ -135,7 +136,7 @@ export class PassageGuide {
       next[at] = at
     }
     if (final) {
-      const goal = beside(target.point, 1.15)
+      const goal = beside(target.point, target.kind === 'broadcast' ? channels[target.slot!].distance : 1.15)
       const u = goal.x - x * SIZE,
         v = goal.z - z * SIZE
       this.dx = this.dz = 0

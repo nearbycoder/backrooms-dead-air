@@ -31,7 +31,7 @@ function group(count: number, mat: T.ShaderMaterial) {
   return { geo, mesh, p, count, used: 0 }
 }
 export class Rubble {
-  private mat: T.ShaderMaterial
+  readonly mat: T.ShaderMaterial
   private groups: ReturnType<typeof group>[]
   private patches: RubblePatch[]
   private matrix = new T.Matrix4()

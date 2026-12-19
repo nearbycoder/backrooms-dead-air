@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { casterLayer } from './fixture-shadows'
+import { Apparatus } from './installation'
 import { resolve, type Body } from '../game/physics'
 import type { Obstacle } from '../world/room'
 import { Room, type Spot } from '../world/room'
@@ -20,13 +22,15 @@ export function parts(make: (r: Room) => void, signs?: Signs) {
 export function mobileMaterial(p: Plate) {
   // Share the transport uniforms. Only the coordinate source changes for a
   // moving object. Cloning the shader would duplicate the room's texture maps.
-  return new T.ShaderMaterial({
-    glslVersion: T.GLSL3,
-    side: T.DoubleSide,
-    vertexShader: p.shader.vertexShader,
-    fragmentShader: p.shader.fragmentShader,
-    uniforms: { ...p.shader.uniforms, uMobileProp: { value: true } },
-  })
+  return p.register(
+    new T.ShaderMaterial({
+      glslVersion: T.GLSL3,
+      side: T.DoubleSide,
+      vertexShader: p.shader.vertexShader,
+      fragmentShader: p.shader.fragmentShader,
+      uniforms: { ...p.shader.uniforms, uMobileProp: { value: true } },
+    }),
+  )
 }
 export function torus(b: Batch, R: number, r: number, palette: Finish[], n = 32, m = 12) {
   for (let j = 0; j < n; j++) {
@@ -342,6 +346,7 @@ class Float {
 export class Decorations {
   mobile: T.ShaderMaterial
   group = new T.Group()
+  apparatus?: Apparatus
   objects: Float[] = []
   private visitor = new T.Vector3()
   private previous = 0
@@ -353,11 +358,13 @@ export class Decorations {
   private print?: T.MeshBasicMaterial
   constructor(
     public plate: Plate,
-    have: ReadonlySet<string>,
+    private have: ReadonlySet<string>,
     masters: ReadonlySet<string> = new Set(),
   ) {
     const { room } = plate
     this.mobile = mobileMaterial(plate)
+    if (room.installation)
+      this.apparatus = new Apparatus(room.installation, plate.data.movements, this.group, this.mobile)
     plate.scene.add(this.group)
     const rng = random(plate.place.seed)
     const mesh = (g: T.BufferGeometry, p: Spot, mat = this.mobile, layer = 2) => {
@@ -410,7 +417,9 @@ export class Decorations {
         this.reels.push(reel, glow)
       }
     room.floats.forEach((spot, i) => {
-      this.objects.push(new Float(mesh(floatGeometry(i, room.id === 'lantern-bath'), spot), spot, i, room))
+      const floating = mesh(floatGeometry(i, room.id === 'lantern-bath'), spot)
+      floating.layers.enable(casterLayer)
+      this.objects.push(new Float(floating, spot, i, room))
     })
     if (room.leaks.length) {
       const g = new T.BufferGeometry(),
@@ -438,11 +447,18 @@ export class Decorations {
   }
   update(time: number, collected: boolean, simple: boolean, master = false, body?: Body) {
     this.halo.uniforms.time.value = time
+    if (this.apparatus) {
+      const point = body ? this.visitor.set(body.x, body.y, body.z).applyMatrix4(this.plate.inv) : undefined
+      this.apparatus.update(time, point)
+    }
     for (const object of this.reels) object.visible = !master
     if (this.reels[0]) {
       this.reels[0].rotation.y = 0.42 * time
       this.reels[0].position.y = 1.132 + 0.054 * Math.cos(time * 1.35)
     }
+    const { room, deck } = this.plate
+    collected ||= this.have.has(room.postcard ? room.id : room.spec.zone)
+    deck?.tick(time, collected)
     for (const object of this.beacons) object.visible = !collected
     if (this.objects.length) {
       const local = body ? this.visitor.set(body.x, body.y, body.z).applyMatrix4(this.plate.inv) : undefined

@@ -11,13 +11,13 @@ try {
   const errors = monitor(page)
   let refused = false
   if (process.env.FAIL)
-    await page.route('**/light/last-fill.webp', async (route) => {
+    await page.route(/\/light\/(?:compact\/)?last-fill\.webp(?:\?.*)?$/, async (route) => {
       if (refused) return route.continue()
       refused = true
       await route.fulfill({ status: 503, body: 'Signal unavailable' })
     })
   if (process.env.SLOW)
-    await page.route('**/light/last-fill.webp', async (route) => {
+    await page.route(/\/light\/(?:compact\/)?last-fill\.webp(?:\?.*)?$/, async (route) => {
       await new Promise((r) => setTimeout(r, 1650))
       await route.continue()
     })

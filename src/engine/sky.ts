@@ -1,21 +1,15 @@
 import * as T from 'three'
-import { uniforms } from './optics'
+import overcast from './shaders/overcast.frag?raw'
+import { FullPass, target, uniforms } from './optics'
 import fragmentShader from './shaders/sky.frag?raw'
 import type { Destination } from '../world/outside/destinations'
-type Grade = [number, number, number, number, number, number]
-const grades: Record<Destination['id'], Grade> = {
-  'last-fill': [0x5985b5, 0xffd39a, 0xffdfb7, 0.234, 1.518, 0],
-  'hollow-point': [0x53617b, 0xffd8b0, 0xb0bcc8, 0.796, 0.86, 0],
-  'last-train': [0x739bcf, 0xffefdb, 0xe1edff, 0.602, 1.362, 0],
-  farrow: [0x4c8bca, 0xffecc6, 0xfff8ee, 0.363, 1.64, 0],
-  relay: [0x101735, 0x884259, 0x643c5b, 0.54, 0.294, 1],
-  innings: [0x2b3975, 0xff935f, 0xc38499, 0.33, 0.871, 0],
-  camp: [0x06142c, 0x39518c, 0x1e2d43, 0.186, 0.364, 1],
-  'bell-square': [0x3979d8, 0xdbe9ff, 0xf5f6fa, 0.188, 1.819, 0],
-}
+import { loadField } from './textures'
+import { grades } from '../world/outside/climate'
 export function sky(id: string, sun: T.Vector3, daylight: T.Vector3) {
   const [top, rim, clouds, opacity, value, night] = grades[id as Destination['id']]
   const rgb = (n: number) => new T.Color(n).multiplyScalar(value)
+  const drift = new T.Vector2(0.00157 * (night ? -1 : 1), -0.00053)
+  const interval = 2.5
   const mat = new T.ShaderMaterial({
     glslVersion: T.GLSL3,
     side: T.BackSide,
@@ -28,6 +22,12 @@ export function sky(id: string, sun: T.Vector3, daylight: T.Vector3) {
       sunColor: daylight,
       opacity,
       night,
+      previousSky: null,
+      nextSky: null,
+      interval,
+      blend: 0,
+      fill: 0,
+      drift,
       time: 0,
       level: 2,
     }),
@@ -43,5 +43,70 @@ export function sky(id: string, sun: T.Vector3, daylight: T.Vector3) {
   mesh.frustumCulled = false
   mesh.renderOrder = 90
   mesh.layers.set(1)
-  return mesh
+  let disposed = false,
+    request = 0
+  let field: T.Data3DTexture | undefined
+  const offset = new T.Vector2()
+  const integrate = new FullPass(overcast, { offset, bank: null, budget: 0 })
+  const frames = [0, 1].map(() => ({ stamp: -Infinity, target: target(1, 1, false) }))
+  let fallback = false,
+    arrive: number | undefined
+  const prepare = (gl: T.WebGLRenderer, time: number, level: number) => {
+    if (!field) {
+      fallback = true
+      return
+    }
+    const u = mat.uniforms
+    const stamp = Math.floor(time / interval)
+    const size = [256, 320, 448, 640, 832, 1024][level]
+    // A normal walking frame only needs two filtered texture reads.
+    // When the clock rolls forward, reuse the slot that just expired.
+    const frame = (index: number) => {
+      const entry = frames[index & 1]
+      if (entry.stamp !== index || entry.target.width !== size) {
+        entry.target.setSize(size, size)
+        offset.copy(drift).multiplyScalar(index * interval)
+        integrate.set({ bank: field, budget: level / 5 })
+        integrate.draw(gl, entry.target)
+        entry.stamp = index
+      }
+      return entry.target.texture
+    }
+    u.previousSky.value = frame(stamp)
+    u.nextSky.value = frame(stamp + 1)
+    u.blend.value = time / interval - stamp
+    if (arrive === undefined) arrive = time
+    u.fill.value = fallback ? T.MathUtils.smoothstep(time - arrive, 0, 0.53) : 1
+  }
+  const stream = async (compact: boolean) => {
+    const ticket = ++request
+    try {
+      const texture = await loadField('sky/' + id + (compact ? '-small' : '') + '.webp')
+      if (disposed || request !== ticket) {
+        texture.dispose()
+        return
+      }
+      texture.wrapR = T.ClampToEdgeWrapping
+      texture.generateMipmaps = true
+      texture.minFilter = T.LinearMipmapLinearFilter
+      const old = field
+      field = texture
+      for (const entry of frames) entry.stamp = -Infinity
+      old?.dispose()
+    } catch {
+      // Keep the analytical sky when the optional volume isn't available.
+    }
+  }
+  return Object.assign(mesh, {
+    stream,
+    prepare,
+    release() {
+      disposed = true
+      field?.dispose()
+      integrate.dispose()
+      for (const entry of frames) entry.target.dispose()
+      mat.dispose()
+      mesh.geometry.dispose()
+    },
+  })
 }

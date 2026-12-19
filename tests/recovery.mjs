@@ -6,7 +6,7 @@ try {
   const p = await b.newPage({ viewport: { width: 864, height: 486 } })
   const errors = monitor(p)
   const requests = []
-  await p.route('**/light/canopy.webp', async (r) => {
+  await p.route(/\/light\/(?:compact\/)?canopy\.webp(?:\?.*)?$/, async (r) => {
     requests.push(Date.now())
     if (requests.length <= 2) return r.fulfill({ status: 503, body: 'Try again' })
     return r.continue()

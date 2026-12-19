@@ -11,6 +11,13 @@ try {
     await p.goto(local + 'tests/lab.html?solo&level=' + level)
     await p.waitForFunction(() => window.labReady)
     await p.evaluate(() => window.view('rose', 0, 2.85, 0, -0.859, 1.59))
+    const shape = await p.evaluate(() => {
+      const u = window.g.active.shader.uniforms
+      if (!u.uWetField.value) return null
+      const { width, height, depth } = u.uRipples.value.image
+      return [width, height, depth]
+    })
+    assert.deepEqual(shape, level === 0 ? [80, 80, 40] : [144, 144, 72])
     const snapshot = async (name) => {
       const data = await p.screenshot()
       await sharp(data)

@@ -2,6 +2,7 @@ import { readRun, forgetRun, type Save } from './game/save'
 import './style.css'
 import './game.css'
 import { menuController } from './ui/controller'
+import { media } from './ui/media'
 import { icons } from './ui/icons'
 import { readSettings, saveSettings, $ } from './ui/config'
 import { Menus, type Screen } from './ui/menus'
@@ -15,11 +16,11 @@ let menuSound = false
 let ticket = 0
 let previous: Screen | undefined
 const scenes = [
-  ['The Threshold', 'art/column.webp'],
-  ['The Poolrooms', 'media/pool.webp'],
-  ['Pipe Dreams', 'media/pipes.webp'],
-  ['The Inner Court', 'media/hotel.webp'],
-  ['After Hours Video', 'media/store.webp'],
+  ['The Threshold', ''],
+  ['The Poolrooms', 'pool.webp'],
+  ['Pipe Dreams', 'pipes.webp'],
+  ['The Inner Court', 'hotel.webp'],
+  ['After Hours Video', 'store.webp'],
 ]
 let current = 0
 icons()
@@ -32,8 +33,8 @@ $('thumbs').innerHTML = scenes
       name +
       '" aria-pressed="' +
       (i === 0) +
-      '"><img alt="" src="./' +
-      (i ? 'media/mini-' + img.split('/')[1] : 'art/mini.webp') +
+      '"><img alt="" src="' +
+      (i ? media('mini-' + img) : './art/mini.webp') +
       '"></button>',
   )
   .join('')
@@ -45,7 +46,7 @@ function show(n: number) {
     const img = new Image()
     img.className = 'scene'
     img.alt = ''
-    img.src = './' + scenes[i][1]
+    img.src = media(scenes[i][1])
     $('scenes').append(img)
     layers[i] = img
   }
@@ -241,6 +242,19 @@ const menus = new Menus(
     }
     if (a === 'fullscreen') {
       void fullscreen()
+      return
+    }
+    if (a === 'broadcast') {
+      if (!game) return
+      game.exploration.tune(false, false, !game.exploration.broadcast)
+      game.message(
+        game.exploration.broadcast
+          ? 'Channel 09  ·  Follow the signal and hold the camera steady.'
+          : 'Tuned to the main signal.',
+        3.3,
+      )
+      menus.hide()
+      game.resume()
       return
     }
     if (a === 'seek') {

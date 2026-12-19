@@ -1,7 +1,7 @@
 import type { Archive } from '../game/archive'
 import { identify } from '../world/distribution'
 import { annexIndex, districtOf, districts, perDistrict, wings } from '../world/annex/library'
-import { annex } from '../world/annex'
+import { generate } from '../world/catalog'
 import { records } from '../game/records'
 import { icon } from './icons'
 
@@ -84,7 +84,7 @@ export function bindSurvey(run: number[], lifetime: number[]) {
   populate()
   const draw = () => {
     const id = visible[index],
-      room = annex(id)
+      room = generate(wings[id])
     panel.querySelector('strong')!.textContent = room.spec.name
     panel.querySelector('#plan-number')!.textContent = 'No. ' + String(id + 1).padStart(4, '0')
     panel.querySelector('#plan-wing')!.textContent =

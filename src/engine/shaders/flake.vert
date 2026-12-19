@@ -7,8 +7,10 @@ uniform float uBounce;
 out vec3 vP;
 out vec3 vN;
 out vec3 vLocal;
+out vec3 vObject;
 out vec3 vLocalN;
 out vec3 vIrradiance;
+out vec3 vDirect;
 out vec2 vUv;
 out vec2 vMap;
 out vec3 vTint;
@@ -31,6 +33,7 @@ void main(){
     vec3 shape=position*vec3(w,w*(.36+.64*unit(key+4u)),w*(.51+.65*unit(key+5u)));
     vec2 end=base+rot*shape.xz;
     vLocal=vec3(end.x,groupPos.y+shape.y,end.y);
+    vObject=vLocal;
     vLocalN=normal;
     vLocalN.xz=rot*normal.xz;
     vP=(modelMatrix*vec4(vLocal,1.)).xyz;
@@ -45,7 +48,8 @@ void main(){
     ivec2 uv=ivec2(clamp(floor((base+12.)/1.5),vec2(0),vec2(15)));
     ivec2 p=ivec2(uv.x+16*uv.y,0);
     vec3 direct=texelFetch(uBake,p,0).rgb;
-    vec3 bounced=texelFetch(uBake,p+ivec2(0,textureSize(uBake,0).y/2),0).rgb;
-    vIrradiance=4.*(direct*direct*(1.12+.74*vLocalN.y)+bounced*bounced*uBounce);
+    vec3 bounced=texelFetch(uBake,p+(textureSize(uBake,0).x>=1280?ivec2(512,0):ivec2(0,textureSize(uBake,0).y/2)),0).rgb;
+    vDirect=4.*direct*direct*(1.12+.74*vLocalN.y);
+    vIrradiance=vDirect+4.*bounced*bounced*uBounce;
     gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);
 }
