@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { exitLight, ExitBeam } from './exit-light'
+import type { Passage } from '../world/outside/destinations'
+import exitShader from './shaders/exits.glsl?raw'
 import { PassageMap, PassageLight, passageUniforms } from './passages'
 import apertureShader from './shaders/passages.glsl?raw'
 import phone from './shaders/phone.glsl?raw'
@@ -59,6 +62,7 @@ const fragmentShader =
     .replace('#include <penumbra>', penumbra)
     .replace('#include <transport>', transport)
     .replace('#include <passages>', apertureShader)
+    .replace('#include <exits>', exitShader)
     .replace('#include <relief>', relief)
     .replace('#include <fluorescent>', fluorescent)
     .replace('#include <interior>', interior)
@@ -89,6 +93,7 @@ export type Placement = {
   room: Room
   links?: Room
   solids?: Obstacle[]
+  door?: Passage
 }
 export const vector = (p: V) => new T.Vector3(...p)
 export const shadowMaterial = new T.ShaderMaterial({
@@ -226,6 +231,8 @@ function packFixtures(room: Room) {
 export class Plate {
   readonly byteLighting: boolean
   readonly passage?: PassageLight
+  private exitField?: T.DataTexture
+  readonly exitBeam?: ExitBeam
   private phone = false
   private programs = new Set<T.ShaderMaterial>()
   // Moving props and the static room use the same program variant. Some
@@ -362,7 +369,13 @@ export class Plate {
       { length: 8 },
       (_, i) => new T.Vector2(room.leaks[i]?.x ?? 0, room.leaks[i]?.z ?? 0),
     )
+    const daylight = exitLight(place, !data.sprig && !swings(room.id))
+    this.exitField = daylight.texture
+    const { uExitRay, uExitPower } = daylight.uniforms
+    if (place.door && uExitRay.z < -0.001)
+      this.exitBeam = new ExitBeam(place.door, uExitRay, uExitPower, this.exitField)
     const u = uniforms({
+      ...daylight.uniforms,
       uBreaker: new T.Vector4(0, 0, 0, 0),
       uHaunting: 0,
       uWakes: sleepingWaves(),
@@ -381,9 +394,10 @@ export class Plate {
       uNormal: maps.normal,
       uSigns: maps.signs.tex,
       uBake: data.map,
-      // Neither room at the staff door contains a conifer. Share this
-      // sampler with needle cutouts, including indoor display trees.
-      uSwing: data.sprig,
+      // Stay within sixteen texture units. The opening's depth map
+      // shares this sampler with the hinge and foliage. A furnished room
+      // that needs the needle cutout uses the center ray for solar reach.
+      uSwing: data.sprig ?? this.exitField ?? null,
       uDoorFrame: -1,
       uFirstHall: room.id === 'threshold',
       uFire: spec.exterior === 'camp',
@@ -663,6 +677,7 @@ export class Plate {
   }
   dispose() {
     this.doors?.dispose()
+    this.exitField?.dispose()
     this.front?.material.dispose()
     this.front?.geometry.dispose()
     this.panel?.material.dispose()

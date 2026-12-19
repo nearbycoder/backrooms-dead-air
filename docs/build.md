@@ -44,6 +44,7 @@ node tests/fixture-shadows.mjs
 node tests/panels.mjs
 node tests/solar.mjs
 node tests/secondary.mjs
+node tests/hidden.mjs
 node tests/basin.mjs
 node tests/sampling.mjs
 node tests/coverage.mjs
@@ -56,6 +57,8 @@ node tests/doors.mjs
 node tests/origin.mjs
 node tests/portals.mjs
 node tests/sills.mjs
+node tests/aperture.mjs
+node tests/exit-light.mjs
 node tests/wakes.mjs
 node tests/incidents.mjs
 node tests/encounters.mjs
@@ -78,6 +81,8 @@ BONUS=1 node tests/explore.mjs
 The HDR test uses a simulated display capability with actual WebGPU readback. On Linux with a working Vulkan installation, run `VULKAN=1 node tests/hdr.mjs`. This does not measure a physical display. The touch tests emulate a phone viewport and inputs on the host GPU. The controller test injects standard Gamepad API samples in slot two and exercises menu navigation, play, a held Start button and disconnecting.
 
 - Run `node tests/performance.mjs` to measure the quality tiers. Use `CONNECTED=9 SCENES=spill,threshold,dry,baths node tests/performance.mjs` to include seeded partitions and transfer through the open doors. To measure the last few steps of a pursuit with the flashlight on, run `SCENES=listener,attendant,spool node tests/performance.mjs`. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
+- Run `node tests/door-performance.mjs relay innings farrow` to measure a moving flashlight and both views at three distances. The test selects a clear approach with the collision system. Use `W=3840 H=2160 LEVELS=5 DEPTHS=.26,1.7,2.3,2.94` for native 4K. The results measure a loaded location and include the time between display frames.
+- Run `W=3840 H=2160 LEVEL=5 node tests/sills.mjs relay innings farrow` to compare the images immediately before and after a crossing. The default run checks all eight destinations in both directions with the flashlight off and on. The `aperture` and `exit-light` tests also take `LEVEL`, `W`, `H` and `BYTE=1`.
 - Run `LEVELS=0,1,2,3,4,5 node tests/radiance.mjs` to compare the final pictures with and without floating-point color attachments across all presets. Set `W=1920 H=1080 LEVELS=3,5` to exercise the high-resolution passes. Use `BYTE=1` with the lighting, fixture-shadows, first-run, portals or resume tests to force the 8-bit path.
 - Run `node tests/exposure.mjs` to verify the camera response to changing light at simulated 30, 120 and 240 Hz. This exercises the light meter separately from the speed of the display.
 - Run `node tests/volumes.mjs` to compare the decoded water and cloud fields with workers enabled and blocked and check the size of the temporary canvas.
@@ -130,6 +135,8 @@ The first command targets specific rooms. The second checks the full library. A 
 Use `npm run bake -- store threshold` after changing either side of the staff door. The two rooms share geometry in the tracer. Each has a closed-door base map and a separate lossless file in `public/light/hinge/` for the moving light. The tests check the input hashes, block addresses, filtering borders, neutral closed position and both directions of travel.
 
 A normal bake also regenerates [doorway transfer](../tools/bake/passages.ts). Use `npm run bake:passages` to rebuild it on its own. The C++ solver shares the [ray tests](../tools/bake/rays.hpp) with the main tracer. It saves full and narrow aperture coefficients in `public/light/reach/`. The outgoing energy comes from the uncompressed probe colors decoded from the release WebPs. It takes 36 bytes per plan in `src/engine/data/reach.bin`. The [browser test](../tests/passages.mjs) holds exposure still, removes a neighboring room and brings it back, then rotates it.
+
+For exterior changes, use `npm run bake -- innings` with the affected location ID. This also refreshes the small [exterior lighting table](../src/engine/data/exits.json) using the same [diffuse path solver](../tools/bake/irradiance.hpp) as the room maps. The test checks the geometry, the direction of the sun, the dimensions of the opening and the sampler version.
 
 A normal bake also regenerates stale compact files. To rebuild compact maps from complete full-resolution WebPs without running the tracer, use `npm run bake:compact`. The mobile manifest records the full map digest and the packing script version.
 

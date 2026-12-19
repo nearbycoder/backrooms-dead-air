@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { emptyBeam } from './exit-light'
 import { gap, CAR } from '../world/lift'
 import { type Passage, width, height, relative, throughDoor, sill } from '../world/outside/destinations'
 import { target, uniforms } from './optics'
@@ -17,12 +18,19 @@ export class Doorway {
   camera = new T.PerspectiveCamera()
   shader = new T.ShaderMaterial({
     glslVersion: T.GLSL3,
-    uniforms: uniforms({ image: this.target.texture, ready: 0, time: 0, projected: 0 }),
-    vertexShader: `out vec2 q; out vec4 clip;
+    uniforms: uniforms({
+      image: this.target.texture,
+      ready: 0,
+      time: 0,
+      projected: 0,
+      paneView: new T.Matrix4(),
+    }),
+    vertexShader: `out vec2 q; out vec4 clip; uniform mat4 paneView;
     void main(){
       q=uv;
-      clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      gl_Position=clip;
+      // A mirror below the floor still sees the image in the same frame.
+      clip=paneView*vec4(position,1.);
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
     fragmentShader: `
     uniform sampler2D image;uniform float ready;uniform float time;
@@ -76,7 +84,10 @@ export class Doorway {
     this.pane.position.set(door.x + dx, door.y + this.h * 0.5 + 0.021, door.z + dz)
     this.pane.rotation.y = door.a
     this.pane.layers.set(1)
-    this.pane.renderOrder = 4
+    // The image is opaque and has its own depth. Write the opening
+    // first so walls behind it can fail the depth test before shading.
+    // A closer door leaf, post or passing actor can still cover it.
+    this.pane.renderOrder = -1
     engine.scene.add(this.pane)
     this.bounds.setFromObject(this.pane)
   }
@@ -97,6 +108,78 @@ export class Doorway {
     this.nested = child
     this.scene.add(child.pane)
   }
+  // Clip expensive fragments to the part of the view occupied by the
+  // opening. The depth image needs an extra border for the contact filter.
+  private crop() {
+    const { target, light } = this
+    const m = this.shader.uniforms.paneView.value.multiplyMatrices(this.screen, this.pane.matrixWorld)
+    const w = target.width,
+      h = target.height
+    let x0 = w,
+      x1 = 0,
+      y0 = h,
+      y1 = 0
+    for (let i = 0; i < 4; i++) {
+      const v = this.corner
+        .set((i & 1 ? 0.5 : -0.5) * width, (i & 2 ? 0.5 : -0.5) * height, 0, 1)
+        .applyMatrix4(m)
+      // A corner behind the eye invalidates the projected rectangle.
+      if (v.w < 0.001) return
+      const x = w * (0.5 + (0.5 * v.x) / v.w),
+        y = h * (0.5 + (0.5 * v.y) / v.w)
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x)
+      y0 = Math.min(y0, y)
+      y1 = Math.max(y1, y)
+    }
+    const windowed = (rt: T.WebGLRenderTarget, pad: number) => {
+      const x = Math.max(0, Math.floor(x0 - pad)),
+        y = Math.max(0, Math.floor(y0 - pad))
+      const a = Math.min(w, Math.ceil(x1 + pad)),
+        b = Math.min(h, Math.ceil(y1 + pad))
+      if (a <= x || b <= y) return
+      rt.scissor.set(x, y, a - x, b - y)
+      rt.scissorTest = x > 0 || y > 0 || a < w || b < h
+    }
+    windowed(light, 4)
+    windowed(target, 12 + (this.engine.q.ao ? h * 0.155 : 0))
+  }
+  // Reflection flips screen X. A receiver may sit up to .36 m off
+  // the nominal plane, so reflect its ray at both vertical extremes.
+  // At greater distances the displacement on screen can only shrink.
+  private cropMirror(rt: T.WebGLRenderTarget) {
+    const m = this.shader.uniforms.paneView.value
+    const { width: w, height: h } = rt
+    let x0 = w,
+      x1 = 0,
+      y0 = h,
+      y1 = 0
+    for (let i = 0; i < 8; i++) {
+      const v = this.corner
+        .set(
+          (i & 1 ? 0.5 : -0.5) * width,
+          (i & 2 ? 0.5 : -0.5) * height + (i & 4 ? 0.72 : -0.72) / this.pane.scale.y,
+          0,
+          1,
+        )
+        .applyMatrix4(m)
+      if (v.w < 0.001) return
+      const x = w * (0.5 - (0.5 * v.x) / v.w),
+        y = h * (0.5 + (0.5 * v.y) / v.w)
+      x0 = Math.min(x0, x)
+      y0 = Math.min(y0, y)
+      x1 = Math.max(x1, x)
+      y1 = Math.max(y1, y)
+    }
+    // Keep distorted normals, filtering and roughness mips in bounds.
+    const x = Math.max(0, Math.floor(x0 - 0.1 * w - 16)),
+      y = Math.max(0, Math.floor(y0 - 0.1 * h - 16))
+    const r = Math.min(w, Math.ceil(x1 + 0.1 * w + 16)),
+      t = Math.min(h, Math.ceil(y1 + 0.1 * h + 16))
+    if (r <= x || t <= y) return
+    rt.scissorTest = x > 0 || y > 0 || r < w || t < h
+    rt.scissor.set(x, y, r - x, t - y)
+  }
   render(fx: RenderFX, source = this.engine.camera) {
     const { engine: e, camera: c, door, dest: p, link: to } = this
     const u = this.shader.uniforms
@@ -115,7 +198,7 @@ export class Doorway {
     if (this.frames && z > 3.1 && e.frame % divisor) return
     const mapped = throughDoor(door, to, eye.x, eye.z)
     c.position.set(mapped.x, y + to.y, mapped.z)
-    const close = source === e.camera && z < 1.84 && Math.abs(x) < 2.8
+    const close = source === e.camera && z <= 3.1 && Math.abs(x) < 2.8
     u.projected.value = Number(close)
     if (close) {
       const ratio = Math.min(1, Math.sqrt(3_100_000 / (e.width * e.height)))
@@ -210,12 +293,53 @@ export class Doorway {
       })
     }
     this.scene.background = this.haze.setRGB(p.haze.x, p.haze.y, p.haze.z)
+    // Keep the same world-anchored sunlight on both sides of the sill.
+    // Once in the doorway the normal camera can reuse this local map.
+    if (close && p.room.spec.exterior && p.sunTarget) {
+      e.movingSun(p, c, this.scene)
+      p.set({
+        uMotionBounds: e.motionBounds,
+        uMotionDepth: e.motion.depthTexture,
+        uMotionMatrix: e.motionVP,
+        uMotionMap: 2,
+      })
+    }
+    const lit = (p.sunTarget || flashlight || close) && e.level > 0
+    if (lit) this.light.setSize(this.target.width, this.target.height)
+    this.target.scissorTest = this.light.scissorTest = false
+    if (close) this.crop()
+    if (close && e.q.probes && e.reflective(p)) {
+      const view = { camera: c, scene: this.scene, rooms: Array.from(this.layers.keys()) }
+      if (!p.cube) {
+        // The opening camera can still be behind the destination wall.
+        // Capture the reflection from the landing on the other side.
+        const to = this.link!
+        const [x, z] = turn(0, sill + 0.024, to.a)
+        const eye = new T.Vector3(to.x + x, c.position.y, to.z + z).sub(e.origin.offset)
+        e.capture(p, view, eye)
+        if (flashlight) e.all({ uFlash: 1 }, view)
+      }
+      if (e.q.mirror && p.data.hasWet) {
+        this.cropMirror(e.mirror)
+        try {
+          e.reflections([p], view)
+        } finally {
+          e.mirror.scissorTest = false
+        }
+      }
+    }
     e.gl.setRenderTarget(this.target)
     e.gl.render(this.scene, c)
-    if ((p.sunTarget || flashlight || close) && e.level > 0) {
-      this.light.setSize(this.target.width, this.target.height)
+    if (lit) {
       const pass = e.optics.passage
+      const air = close && e.level >= 2 ? e.atmosphere.update(e.gl, p, this.layers.keys(), fx.bounce) : null
       pass.set({
+        ...(p.exitBeam?.at(e.origin.offset) ?? emptyBeam),
+        uAir: air,
+        uHasAir: !!air,
+        uAirFlicker: fx.flicker,
+        uVolumeCenter: e.atmosphere.center,
+        uFar: c.far,
         uScene: this.target.texture,
         uDepth: this.target.depthTexture,
         uInvVP: this.inverse.multiplyMatrices(c.matrixWorld, c.projectionMatrixInverse),
@@ -234,10 +358,10 @@ export class Doorway {
         uTorchVP: e.torchVP,
         uTime: fx.time,
         uPixel: this.pixel.set(1 / this.target.width, 1 / this.target.height),
-        uAO: close ? Math.min(6, e.q.ao) : 0,
+        uAO: close ? e.q.ao : 0,
         uSteps: e.q.volume,
       })
-      pass.draw(e.gl, this.light)
+      e.optics.drawPassage(e.gl, this.light)
       u.image.value = this.light.texture
     } else u.image.value = this.target.texture
     this.frames++

@@ -45,18 +45,43 @@ uniform bool uHDR;
 uniform bool uHasSun;
 uniform vec2 uPixel;
 float hash(vec2 uv){return fract(52.982*fract(dot(uv,vec2(.06711056,.00583715))));}
-float zAt(vec2 uv){
-    float z=texture(uDepth,uv).x;
+float depthAt(vec2 uv,float z){
 #ifdef DOOR_PASS
     vec4 eye=uInvP*vec4(uv*2.-1.,z*2.-1.,1.);
-    return -eye.z/eye.w;
+    // The far plane of an oblique projection can cross infinity. Sky
+    // texels then have negative homogeneous w. Keep them at the horizon.
+    return eye.w<=.0?uFar:min(uFar,-eye.z/eye.w);
 #else
     return uNear*uFar/(uFar-z*(uFar-uNear));
 #endif
 }
+float zAt(vec2 uv){return depthAt(uv,texture(uDepth,uv).x);}
 #ifndef RECONSTRUCT
 #include <contact>
 #include <skylight>
+#include <exitBeam>
+// Clip the camera ray to the actual prism of incoming sunlight before
+// integrating. A low sample count must still catch a narrow shaft.
+vec3 openingShaft(vec3 dir,float limit,float rng){
+    vec3 p=(uBeamProject*vec4(uCamera,1.)).xyz;
+    vec3 d=mat3(uBeamProject)*dir;
+    vec3 inverse=1./mix(d,vec3(1.e-7),lessThan(abs(d),vec3(1.e-7)));
+    vec3 a=-p*inverse,b=(vec3(1.,1.,uBeamSun.w)-p)*inverse;
+    vec3 start=min(a,b),end=max(a,b);
+    float near=max(max(0.,start.z),max(start.x,start.y));
+    float far=min(min(limit,end.z),min(end.x,end.y));
+    if(far<=near)return vec3(0.);
+    float lit=1.;
+    if(uBeamPower.w>0.){
+        lit=0.;
+        for(int i=0;i<6;i++){
+            vec3 q=p+d*mix(near,far,(float(i)+rng)/6.);
+            lit+=beamMask(q)/6.;
+        }
+    }
+    float phase=.0016+.0058*pow(max(dot(dir,uBeamSun.xyz),0.),4.);
+    return (far-near)*uBeamPower.rgb*(phase*lit);
+}
 vec3 sunShaft(vec3 p,vec3 dir,sampler2D depth,mat4 vp,vec3 center,vec3 sun,vec3 power,mat4 pane){
     vec2 d=abs(p.xz-center.xz);
     if(max(d.x,d.y)>uSunReach)return vec3(0);
@@ -92,10 +117,17 @@ int volumeCount(){
     return uHasSun?min(48,4*uSteps):min(18,2*uSteps);
 }
 vec4 scatter(vec2 uv,float rng,int samples){
-    if(uSteps==0||(!uHasSun&&uFlash<.01&&!uHasAir))return vec4(0.,0.,0.,1.);
+    if(uSteps==0||(!uHasSun&&uFlash<.01&&!uHasAir&&uBeamSun.w==0.))return vec4(0.,0.,0.,1.);
     vec4 wp=uInvVP*vec4(uv*2.-1.,texture(uDepth,uv).x*2.-1.,1.);
+#ifdef DOOR_PASS
+    // Keep the direction of the outgoing ray even where the oblique
+    // depth row puts the cleared depth value behind the camera.
+    vec3 ray=wp.xyz-wp.w*uCamera;
+    float lengthRay=min(length(ray)/max(.00001,wp.w),23.);
+#else
     vec3 ray=wp.xyz/wp.w-uCamera;
     float lengthRay=min(length(ray),23.);
+#endif
     vec3 dir=normalize(ray);
     float stepSize=lengthRay/float(samples);
     vec3 p=uCamera+dir*stepSize*(rng-1.);
@@ -123,7 +155,9 @@ vec4 scatter(vec2 uv,float rng,int samples){
             }
         }
     }
-    return vec4(light*stepSize,through);
+    light*=stepSize;
+    if(uBeamSun.w>0.)light+=openingShaft(dir,lengthRay,rng)*mix(1.,through,.5);
+    return vec4(light,through);
 }
 #endif
 
@@ -135,7 +169,9 @@ vec4 lightingAt(vec2 uv,float z,sampler2D inputLight,int stride,vec2 tolerance){
     vec2 coord=(uv/uPixel-.5)/float(stride);
     vec2 frac=fract(coord);
     ivec2 base=ivec2(floor(coord));
-    ivec2 edge=textureSize(inputLight,0)-1;
+    // The projected doorway can occupy only part of the main light
+    // buffers. Bound the reads by the viewport that was just written.
+    ivec2 edge=(textureSize(uDepth,0)-1)/stride;
     vec4 accum=vec4(0.);
     float weight=0.;
     float scale=1./(tolerance.x+tolerance.y*z);
@@ -144,7 +180,7 @@ vec4 lightingAt(vec2 uv,float z,sampler2D inputLight,int stride,vec2 tolerance){
         ivec2 point=clamp(base+o,ivec2(0),edge);
         vec2 xy=mix(1.-frac,frac,vec2(o));
         float raw=texelFetch(uDepth,stride*point,0).x;
-        float depth=uNear*uFar/(uFar-raw*(uFar-uNear));
+        float depth=depthAt((vec2(stride*point)+.5)*uPixel,raw);
         float separation=(depth-z)*scale;
         float w=xy.x*xy.y/(1.+separation*separation);
         accum+=w*texelFetch(inputLight,point,0);
@@ -185,10 +221,14 @@ void main(){
 // The far side needs its own depth, sunlight and torch map. Combine those
 // before compositing the doorway. Exposure and the lens still run only once.
 void main(){
-    float rnd=hash(gl_FragCoord.xy+vec2(floor(uTime*48.),0));
-    float ao=obscurance(vUv,zAt(vUv),hash(gl_FragCoord.xy));
+#ifdef RECONSTRUCT
+    vec4 air=lightingAt(vUv,zAt(vUv),uFineLight,2,vec2(.025,.012));
+#else
+    float rnd=hash(gl_FragCoord.xy);
     vec4 air=scatter(vUv,rnd,uSteps);
-    outColor=vec4(storeLight(readLight(texture(uScene,vUv).rgb)*ao*air.a+air.rgb),1.);
+    air.a*=obscurance(vUv,zAt(vUv),rnd);
+#endif
+    outColor=vec4(storeLight(readLight(texture(uScene,vUv).rgb)*air.a+air.rgb),1.);
 }
 #else
 flat in vec4 vMeter;

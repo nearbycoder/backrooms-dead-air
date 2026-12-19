@@ -11,6 +11,7 @@ import { Monitors } from './monitors'
 import { Projector } from './projector'
 import { furniture } from './props'
 import * as T from 'three'
+import { emptyBeam } from './exit-light'
 import { Optics, FullPass, target, colorTarget, uniforms, type FrameFX } from './optics'
 import { type Placement, shadowMaterial, Plate, buildTemplate, type Template, type Maps } from './plate'
 import { Signs } from './signs'
@@ -93,6 +94,11 @@ export interface RenderFX extends FrameFX {
   bounce: boolean
   flicker: number
 }
+// The last steps up to a threshold need a second set of rooms. Render
+// the destination first and reuse the same reflection targets for the
+// player after the completed doorway image has been stored.
+type DoorView = { camera: T.PerspectiveCamera; scene: T.Scene; rooms: Plate[] }
+
 export class Engine {
   gl: T.WebGLRenderer
   scene = new T.Scene()
@@ -173,6 +179,7 @@ export class Engine {
     )
   }
   private outdoorDepth = ''
+  private outdoorFrame = -Infinity
   private outdoorCenter = new T.Vector3()
   lightCam = new T.OrthographicCamera(-16, 16, 16, -16, 0.05, 68)
   frame = 0
@@ -366,7 +373,7 @@ export class Engine {
       ),
     )
     this.torchRT.setSize(this.q.torch, this.q.torch)
-    if (!this.active?.room.spec.exterior) this.motion.setSize(this.q.torch, this.q.torch)
+    this.sizeMotion(!!this.active?.room.spec.exterior)
     this.mirror.setSize(
       Math.max(4, Math.ceil(width * this.q.mirror)),
       Math.max(4, Math.ceil(height * this.q.mirror)),
@@ -478,15 +485,19 @@ export class Engine {
       this.camera.updateProjectionMatrix()
     }
   }
-  all(values: Record<string, unknown>) {
+  all(values: Record<string, unknown>, view?: DoorView) {
+    if (view) {
+      for (const p of view.rooms) if (p.scene.visible) p.set(values)
+      return
+    }
     for (const p of this.plates.values()) if (p.scene.visible) p.set(values)
     for (const mat of this.materials)
       for (const k in values) if (mat.uniforms[k]) mat.uniforms[k].value = values[k]
   }
-  setupSun(p: Plate, follow = false) {
+  setupSun(p: Plate, follow = false, eye = this.camera) {
     basicDepth.uniforms.branch.value = p.data.sprig
     const cam = this.lightCam,
-      center = follow ? this.camera.position : p.scene.position
+      center = follow ? eye.position : p.scene.position
     const size = follow ? 9 : p.room.spec.exterior ? 53 : p.room.spec.zone === 'store' ? 18 : 17
     cam.far = p.room.spec.exterior ? 202 : 68
     cam.left = cam.bottom = -size
@@ -559,23 +570,28 @@ export class Engine {
     this.gl.autoClear = auto
     p.set({ uSunMap: 1, uSunDepth: rt.depthTexture })
   }
-  movingSun(p: Plate) {
-    // Outdoors the second map is a more detailed patch of the fixed sun
-    // shadow. Keep it in world space between steps. Indoors it still follows
-    // floating toys and moving creatures every frame.
-    const size = p.room.spec.exterior ? Math.max(this.q.torch, 768) : this.q.torch
+  private sizeMotion(exterior: boolean) {
+    // A doorway and the main view can need the same scratch depth buffer
+    // in one frame. Avoid reallocating it twice per draw on the lower tiers.
+    if (exterior) this.outdoorFrame = this.frame
+    const size = this.frame - this.outdoorFrame <= 30 ? Math.max(this.q.torch, 768) : this.q.torch
     if (this.motion.width !== size) {
       this.motion.setSize(size, size)
       this.outdoorDepth = ''
     }
+  }
+  movingSun(p: Plate, eye = this.camera, scene = this.scene) {
+    // Outdoors the second map is a more detailed patch of the fixed sun
+    // shadow. Keep it in world space between steps. Indoors it still follows
+    // floating toys and moving creatures every frame.
+    this.sizeMotion(!!p.room.spec.exterior)
     if (p.room.spec.exterior) {
       const id = p.sunTarget!.texture.uuid
-      if (this.outdoorDepth === id && this.outdoorCenter.distanceToSquared(this.camera.position) < 8.25)
-        return
+      if (this.outdoorDepth === id && this.outdoorCenter.distanceToSquared(eye.position) < 8.25) return
       this.outdoorDepth = id
-      this.outdoorCenter.copy(this.camera.position)
+      this.outdoorCenter.copy(eye.position)
     } else this.outdoorDepth = ''
-    const cam = this.setupSun(p, true)
+    const cam = this.setupSun(p, true, eye)
     matrix(cam, this.motionVP)
     const before = basicDepth.onBeforeRender
     if (p.room.spec.exterior) this.motionBounds.set(-1, -1, 1, 1)
@@ -583,12 +599,12 @@ export class Engine {
       this.motionBounds.set(1, 1, -1, -1)
       basicDepth.onBeforeRender = this.collectCaster
     }
-    this.scene.overrideMaterial = basicDepth
+    scene.overrideMaterial = basicDepth
     this.gl.setRenderTarget(this.motion)
     try {
-      this.gl.render(this.scene, cam)
+      this.gl.render(scene, cam)
     } finally {
-      this.scene.overrideMaterial = null
+      scene.overrideMaterial = null
       basicDepth.onBeforeRender = before
     }
   }
@@ -624,11 +640,13 @@ export class Engine {
       this.gi.draw(gl, this.grid)
     }
   }
-  capture(p: Plate) {
+  reflective(p: Plate) {
+    return p.data.hasWet || p.room.spec.zone === 'store' || (this.level >= 2 && p.data.reflective)
+  }
+  capture(p: Plate, view?: DoorView, position = this.camera.position) {
     if (!this.q.probes || p.secondCube) return
     const again = !!p.cube
-    if (again && (this.level < 2 || p.distance > 0.01 || p.probe.distanceTo(this.camera.position) < 6.5))
-      return
+    if (again && (this.level < 2 || p.distance > 0.01 || p.probe.distanceTo(position) < 6.5)) return
     const rt = new T.WebGLCubeRenderTarget(this.q.probes, {
       type: this.hdr ? T.HalfFloatType : T.UnsignedByteType,
       // Do not build a mip chain for six uninitialized faces. CubeCamera
@@ -641,14 +659,18 @@ export class Engine {
     rt.texture.generateMipmaps = true
     const reach = p.room.spec.exterior ? 119 : 32
     const cube = new T.CubeCamera(0.06, reach, rt)
-    cube.position.copy(this.camera.position)
-    this.all({ uPass: 2, uFlash: 0, uProbeRange: reach })
-    const background = this.scene.background as T.Color
-    if (!this.hdr) background.multiplyScalar(1 / linearRange)
+    cube.position.copy(position)
+    this.all({ uPass: 2, uFlash: 0, uProbeRange: reach }, view)
+    const scene = view?.scene ?? this.scene
+    const background = scene.background as T.Color
+    if (!this.hdr) scene.background = background.clone().multiplyScalar(1 / linearRange)
     try {
-      cube.update(this.gl, this.scene)
+      cube.update(this.gl, scene)
     } finally {
-      if (!this.hdr) background.setRGB(this.air.x, this.air.y, this.air.z)
+      scene.background = background
+      this.all({ uPass: 0 }, view)
+      for (const room of view?.rooms ?? this.plates.values())
+        if (room.scene.visible) room.set({ uProbeRange: room.room.spec.exterior ? 119 : 32 })
     }
     if (again) {
       p.secondCube = rt
@@ -659,15 +681,15 @@ export class Engine {
       p.probe.copy(cube.position)
       p.set({ uCube: rt.texture, uCubePower: 1 })
     }
-    this.all({ uPass: 0 })
-    for (const room of this.plates.values())
-      if (room.scene.visible) room.set({ uProbeRange: room.room.spec.exterior ? 119 : 32 })
   }
   private colorPass(camera = this.camera, pixels = this.width * this.height) {
     const { gl, scene } = this
     // A depth prepass helps in dense interiors at large sizes. The cost of
     // resubmitting outdoor vegetation outweighs the fragments it rejects.
+    // At native 4K even a carpeted room may hide several million
+    // costly fragments across a wall with a live opening.
     const dense =
+      pixels >= 4_900_000 ||
       this.active?.data.hasWet ||
       this.active?.room.spec.zone === 'store' ||
       this.active?.room.landmark !== undefined
@@ -705,10 +727,13 @@ export class Engine {
       scene.background = background
     }
   }
-  reflect(height: number, destination: T.WebGLRenderTarget, vp: T.Matrix4) {
-    const eye = this.camera,
+  reflect(height: number, destination: T.WebGLRenderTarget, vp: T.Matrix4, view?: DoorView) {
+    const eye = view?.camera ?? this.camera,
       cam = this.mirrorCam
     cam.copy(eye)
+    // Start from the normal projection. The doorway's near plane faces
+    // the wall. The reflected view needs a horizontal one at the water.
+    if (view) cam.updateProjectionMatrix()
     cam.layers.enable(3)
     cam.position.y = height * 2 - eye.position.y
     const forward = eye.getWorldDirection(new T.Vector3())
@@ -736,7 +761,7 @@ export class Engine {
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
     }
     matrix(cam, vp)
-    this.all({ uPass: 1, uMirror: null, uMirrorLine: height, uMirrorPower: 0 })
+    this.all({ uPass: 1, uMirror: null, uMirrorLine: height, uMirrorPower: 0 }, view)
     // Three allocates on first bind and after a resize. Defer mip
     // generation until the mirrored color pass has filled the base.
     destination.texture.generateMipmaps = false
@@ -744,15 +769,19 @@ export class Engine {
     destination.texture.generateMipmaps = true
     // Only the oblique frustum guarantees that the depth pass cannot
     // occlude the reflection with geometry below the water.
-    if (span > 0.045) this.colorPass(cam, destination.width * destination.height)
+    if (view) this.gl.render(view.scene, cam)
+    else if (span > 0.045) this.colorPass(cam, destination.width * destination.height)
     else this.gl.render(this.scene, cam)
   }
-  reflections(near: Plate[]) {
+  reflections(near: Plate[], view?: DoorView) {
     const planes: { height: number; rt: T.WebGLRenderTarget; vp: T.Matrix4 }[] = []
     for (const plate of near) {
       if (!plate.data.hasWet) continue
       const height = plate.room.spec.water ?? 0
-      if (this.camera.position.y <= height + 0.035 || planes.some((p) => Math.abs(height - p.height) < 0.029))
+      if (
+        (view?.camera ?? this.camera).position.y <= height + 0.035 ||
+        planes.some((p) => Math.abs(height - p.height) < 0.029)
+      )
         continue
       if (planes.length === 0) planes.push({ height, rt: this.mirror, vp: this.mirrorVP })
       else if (plate.distance < 4 && this.level >= 2) {
@@ -767,14 +796,16 @@ export class Engine {
     }
     if (!planes.length) return
     const specialize = this.level >= 3 && this.mirror.width * this.mirror.height > 1760000
-    if (specialize) for (const plate of this.plates.values()) if (plate.scene.visible) plate.mirrorPass(true)
+    if (specialize)
+      for (const plate of view?.rooms ?? this.plates.values()) if (plate.scene.visible) plate.mirrorPass(true)
     try {
-      for (const { height, rt, vp } of planes) this.reflect(height, rt, vp)
+      for (const { height, rt, vp } of planes) this.reflect(height, rt, vp, view)
     } finally {
       if (specialize)
-        for (const plate of this.plates.values()) if (plate.scene.visible) plate.mirrorPass(false)
+        for (const plate of view?.rooms ?? this.plates.values())
+          if (plate.scene.visible) plate.mirrorPass(false)
     }
-    for (const p of this.plates.values()) {
+    for (const p of view?.rooms ?? this.plates.values()) {
       if (!p.scene.visible) continue
       const line = p.room.spec.water ?? 0
       const plane = planes.find((k) => Math.abs(line - k.height) < 0.029) ?? planes[0]
@@ -891,11 +922,9 @@ export class Engine {
       for (const plate of suns)
         if (plate.sun.dot(sun.sun) > 0.995) plate.set({ uMotionMap: plate.room.spec.exterior ? 2 : 1 })
     if (q.probes) {
-      const reflective = (plate: Plate) =>
-        plate.data.hasWet || plate.room.spec.zone === 'store' || (this.level >= 2 && plate.data.reflective)
-      const probe = near.find((plate) => plate.distance < 2.19 && !plate.cube && reflective(plate))
+      const probe = near.find((plate) => plate.distance < 2.19 && !plate.cube && this.reflective(plate))
       if (probe) this.capture(probe)
-      else if (reflective(p)) this.capture(p)
+      else if (this.reflective(p)) this.capture(p)
     }
     if (p.room.id === 'store') this.monitors.update(this, p, fx.time)
     else if (this.monitors.map) this.monitors.dispose()
@@ -909,6 +938,7 @@ export class Engine {
       plate ? plate.day.clone().multiplyScalar(1 - smooth((plate.distance - 5.52) / 3.48)) : this.zero
     const air = this.level >= 2 ? this.atmosphere.update(gl, p, this.plates.values(), fx.bounce) : null
     this.optics.render(gl, camera, fx, {
+      ...(p.exitBeam?.at(this.origin.offset) ?? emptyBeam),
       uAir: air,
       uHasAir: !!air,
       uVolumeCenter: this.atmosphere.center,

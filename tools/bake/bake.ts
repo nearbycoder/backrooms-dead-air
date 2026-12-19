@@ -4,6 +4,7 @@ import sharp from 'sharp'
 import { builders } from '../../src/world/outside/catalog'
 import { catalog } from '../../src/world/catalog'
 import { packMobile } from './compact'
+import { bakeExits } from './exits'
 import { bakePassages } from './passages'
 import { exportScene } from './scene'
 import { swingInputs, writeSwing } from './swing'
@@ -96,3 +97,4 @@ for (const id of queue) {
 
 await packMobile(queue, times)
 await bakePassages(queue)
+bakeExits(queue)

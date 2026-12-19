@@ -3,6 +3,8 @@ import { radiance } from './radiance'
 import exposure from './shaders/exposure.glsl?raw'
 import full from './shaders/full.vert?raw'
 import post from './shaders/optics.frag?raw'
+import { emptyBeam } from './exit-light'
+import exitBeam from './shaders/exit-beam.glsl?raw'
 import skylight from './shaders/skylight.glsl?raw'
 import edges from './shaders/edges.glsl?raw'
 import contact from './shaders/contact.glsl?raw'
@@ -13,6 +15,7 @@ const image =
   radiance +
   post
     .replace('#include <skylight>', skylight)
+    .replace('#include <exitBeam>', exitBeam)
     .replace('#include <stock>', stock)
     .replace('#include <contact>', contact)
     .replace('#include <edges>', edges)
@@ -116,6 +119,7 @@ export class Optics {
     uAdapt: null,
     uTorchMap: null,
     uSunMap: null,
+    ...emptyBeam,
     uAir: null,
     uHasAir: false,
     uAirFlicker: 1,
@@ -155,12 +159,16 @@ export class Optics {
     uPixel: new T.Vector2(),
   })
   passage = new FullPass('#define DOOR_PASS\n' + image, {
+    uScattered: null,
+    uFineLight: null,
     uScene: null,
     uDepth: null,
     uInvVP: new T.Matrix4(),
     uInvP: new T.Matrix4(),
+    uFar: 196,
     uCamera: null,
     uSunMap: null,
+    ...emptyBeam,
     uAir: null,
     uHasAir: false,
     uAirFlicker: 1,
@@ -213,6 +221,52 @@ export class Optics {
     for (const pass of [this.final, this.reconstruct])
       pass.mat.vertexShader = '#define EXPOSURE\n' + exposure + full
     this.adaptation = [target(2, 1, false), target(2, 1, false)]
+  }
+  private projected?: [FullPass, FullPass, FullPass]
+  private projectedShaders(): [FullPass, FullPass, FullPass] {
+    const make = (stage: string) => {
+      const pass = new FullPass('#define DOOR_PASS\n#define ' + stage + '\n' + image, {})
+      pass.mat.uniforms = this.passage.mat.uniforms
+      if (!this.hdr) pass.mat.defines.BYTE_LIGHT = 1
+      return pass
+    }
+    return [make('VOLUME_PASS'), make('LIGHT_PASS'), make('RECONSTRUCT')]
+  }
+  // Use the same two temporary images as the main camera. The doorway
+  // runs first. Its oblique depth projection needs different shaders.
+  drawPassage(gl: T.WebGLRenderer, to: T.WebGLRenderTarget) {
+    const { width: w, height: h } = to
+    if (
+      w * h <= 1_400_000 ||
+      this.indirect.width < Math.ceil(w / 2) ||
+      this.indirect.height < Math.ceil(h / 2)
+    )
+      return this.passage.draw(gl, to)
+    const [volume, lighting, resolve] = (this.projected ??= this.projectedShaders())
+    const partial = (pass: FullPass, dest: T.WebGLRenderTarget, scale: number) => {
+      dest.viewport.set(0, 0, Math.ceil(w / scale), Math.ceil(h / scale))
+      if (to.scissorTest) {
+        const box = to.scissor
+        const x = Math.max(0, Math.floor((box.x - 8) / scale)),
+          y = Math.max(0, Math.floor((box.y - 8) / scale))
+        const r = Math.min(dest.viewport.z, Math.ceil((box.x + box.z + 8) / scale)),
+          t = Math.min(dest.viewport.w, Math.ceil((box.y + box.w + 8) / scale))
+        dest.scissor.set(x, y, r - x, t - y)
+      } else dest.scissor.copy(dest.viewport)
+      dest.scissorTest = true
+      try {
+        pass.draw(gl, dest)
+      } finally {
+        dest.viewport.set(0, 0, dest.width, dest.height)
+        dest.scissor.copy(dest.viewport)
+        dest.scissorTest = false
+      }
+    }
+    partial(volume, this.scattered, 4)
+    this.passage.set({ uScattered: this.scattered.texture })
+    partial(lighting, this.indirect, 2)
+    this.passage.set({ uFineLight: this.indirect.texture })
+    resolve.draw(gl, to)
   }
   private spread(gl: T.WebGLRenderer, source: T.WebGLRenderTarget, temp: T.WebGLRenderTarget, size: number) {
     this.blur.set({ source: source.texture, direction: new T.Vector2(size / source.width, 0) })
@@ -298,6 +352,7 @@ export class Optics {
       this.adapt,
       this.final,
       this.passage,
+      ...(this.projected ?? []),
       this.volume,
       this.lighting,
       this.reconstruct,

@@ -11,6 +11,7 @@ import fs from 'node:fs'
 // leaves existing lightmaps valid. Changes to ray tests still invalidate them.
 const source = fs
   .readFileSync('tools/bake/tracer.cpp', 'utf8')
+  .replace('#include "irradiance.hpp"\n', () => fs.readFileSync('tools/bake/irradiance.hpp', 'utf8'))
   .replace('#include "rays.hpp"\n', () => fs.readFileSync('tools/bake/rays.hpp', 'utf8'))
 const format = (v: V) => v.map((x) => +x.toFixed(6)).join(' ')
 // The same transport description identifies each bake when checking the release.

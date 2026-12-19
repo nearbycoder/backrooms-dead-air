@@ -214,6 +214,7 @@ vec3 flashlightBounce(vec3 pos){
 #else
 uniform float uProbeRange;
 #endif
+#include <exits>
 float wave(vec2 x){
     float t=uTime;
     return sin(dot(x,vec2(2.7,4.1))+t*.94)*.38+sin(dot(x,vec2(-4.7,3.3))+t*1.34)*.28
@@ -748,6 +749,7 @@ void main(){
         direct=mix(direct,(vec3(.055,.042,.024)+uBounce*vec3(.159,.103,.036))*flicker*mains,rim);
     }
     gloss*=flicker*mains;
+    if(uExitRay.w>0.)exitLight(direct,gloss,N,V,f,rough);
     if(dot(uDay,uDay)>.0&&(dot(N,uSun)>0.||style==25)){
         if(uSunMap>.5){
             vec3 p=(uSunMatrix*vec4(receiverP+baseN*.014,1.)).xyz;

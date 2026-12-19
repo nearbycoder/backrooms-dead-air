@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { emptyBeam } from './exit-light'
+import shaft from './shaders/exit-beam.glsl?raw'
 import { emission } from './radiance'
 import skylight from './shaders/skylight.glsl?raw'
 import { random } from '../world/math'
@@ -8,6 +10,7 @@ import { uniforms } from './optics'
 const count = 3808
 const vertexShader = `
 ${skylight}
+${shaft}
 uniform mat4 pane;
 uniform mat4 shaftVP;
 uniform mat4 beamVP;
@@ -42,6 +45,11 @@ void main(){
         if(all(greaterThan(q,vec3(0)))&&all(lessThan(q,vec3(1)))){
             light+=solar*throughGlass(pane,wp)*.135*step(q.z-.0005,texture(shaftDepth,q.xy).r);
         }
+    }
+    if(uBeamSun.w>0.){
+        vec3 q=(uBeamProject*vec4(wp,1.)).xyz;
+        if(all(greaterThan(q,vec3(0.)))&&all(lessThan(q,vec3(1.,1.,uBeamSun.w))))
+            light+=uBeamPower.rgb*(.135*beamMask(q));
     }
     if(flash){
         vec4 q=beamVP*vec4(wp,1.);
@@ -85,6 +93,7 @@ export class Dust {
       depthWrite: false,
       blending: T.AdditiveBlending,
       uniforms: uniforms({
+        ...emptyBeam,
         beamVP: null,
         beamDepth: null,
         shaftDepth: null,
@@ -112,7 +121,8 @@ export class Dust {
   }
   illuminate(g: Engine, time: number, flash: boolean, sun?: Plate) {
     const snow = sun?.room.spec.exterior === 'last-train'
-    if ((g.level < 1 && !snow) || (!flash && !sun)) return
+    const beam = g.active?.exitBeam
+    if ((g.level < 1 && !snow) || (!flash && !sun && !beam)) return
     const pts = this.points,
       u = pts.material.uniforms
     pts.geometry.setDrawRange(
@@ -122,6 +132,8 @@ export class Dust {
     u.reach.value = sun?.room.spec.exterior ? 43 : 12
     const period = snow ? 29 : 14
     u.phase.value.set(g.origin.offset.x % period, g.origin.offset.z % period)
+    const incoming = beam?.at(g.origin.offset) ?? emptyBeam
+    for (const [key, value] of Object.entries(incoming)) u[key].value = value
     u.snow.value = snow
     u.time.value = time
     u.flash.value = flash

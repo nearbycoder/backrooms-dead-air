@@ -1,13 +1,17 @@
 // Compare the last view through a portal with the first view on the other
 // side. The camera, velocity and held flashlight cross the same plane.
-import { browser, monitor, local } from './browser.mjs'
+import { atDoor } from './at-door.mjs'
+import { byteColorBuffers, browser, monitor, local } from './browser.mjs'
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 const b = await browser()
 fs.mkdirSync('.work/shots', { recursive: true })
 try {
-  const p = await b.newPage({ viewport: { width: 960, height: 540 } })
+  const p = await b.newPage({
+    viewport: { width: Number(process.env.W || 960), height: Number(process.env.H || 540) },
+  })
   const errors = monitor(p)
+  if (process.env.BYTE) await p.addInitScript(byteColorBuffers)
   await p.goto(local)
   await p.click('#play')
   await p.waitForSelector('#hud:not([hidden])')
@@ -20,31 +24,7 @@ try {
     )
   const limits = []
   for (const name of sites) {
-    await p.evaluate(
-      async ({ name, level }) => {
-        const g = game
-        const { snapshot } = await import('/src/game/save.ts')
-        const { doorAt } = await import('/src/world/outside/destinations.ts')
-        const { beside } = await import('/src/game/records.ts')
-        const s = snapshot(g)
-        let d
-        for (let seed = 1; seed < 10000; seed++) {
-          d = doorAt(seed, 1, 0)
-          if (d?.id === name) {
-            s.seed = seed
-            break
-          }
-        }
-        if (d?.id !== name) throw Error('Missing doorway')
-        Object.assign(s, { time: 12, elapsed: 3, outside: undefined, tracking: false, enemy: undefined })
-        Object.assign(s.player, beside(d, 1.7), { yaw: d.a, pitch: -0.042, torch: false })
-        Object.assign(g.prefs, { quality: level, film: 0, bob: 0 })
-        await g.begin(() => {}, s)
-      },
-      { name, level: Number(process.env.LEVEL ?? 3) },
-    )
-    await p.waitForFunction(() => game.crossings.view?.frames > 1)
-    await p.evaluate(() => cancelAnimationFrame(game.frameId))
+    await atDoor(p, name, Number(process.env.LEVEL ?? 3))
     const result = await p.evaluate(async () => {
       const g = game,
         e = g.engine,
@@ -126,7 +106,7 @@ try {
         fs.writeFileSync(file + '-' + k + '.jpg', Buffer.from(v[k], 'base64'))
       console.log(name, i, 'mean', v.mean.toFixed(3), 'outliers %', (100 * v.fraction).toFixed(2))
       assert.ok(v.error < 1e-8)
-      if (v.mean > 14 || v.fraction > 0.168) limits.push([name, i, v.mean, v.fraction])
+      if (v.mean > 3.5 || v.fraction > 0.012) limits.push([name, i, v.mean, v.fraction])
     }
   }
   assert.deepEqual(errors, [])
