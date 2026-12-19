@@ -22,6 +22,7 @@ const cases = [
   'staging',
   'lighting',
   'transport',
+  'passages',
   'fixture-shadows',
   'panels',
   'solar',

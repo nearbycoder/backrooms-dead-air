@@ -7,7 +7,11 @@ import { generate } from '../../src/world/catalog'
 import { stock, leaf } from '../../src/world/stockroom'
 import { timber } from '../../src/world/surfaces'
 import fs from 'node:fs'
-const source = fs.readFileSync('tools/bake/tracer.cpp')
+// Hash the expanded tracer. Extracting the shared BVH into a header
+// leaves existing lightmaps valid. Changes to ray tests still invalidate them.
+const source = fs
+  .readFileSync('tools/bake/tracer.cpp', 'utf8')
+  .replace('#include "rays.hpp"\n', () => fs.readFileSync('tools/bake/rays.hpp', 'utf8'))
 const format = (v: V) => v.map((x) => +x.toFixed(6)).join(' ')
 // The same transport description identifies each bake when checking the release.
 export function exportScene(id: string, angle = 0) {

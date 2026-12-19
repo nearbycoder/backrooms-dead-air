@@ -72,7 +72,7 @@ BONUS=1 node tests/explore.mjs
 
 The HDR test uses a simulated display capability with actual WebGPU readback. On Linux with a working Vulkan installation, run `VULKAN=1 node tests/hdr.mjs`. This does not measure a physical display. The touch tests emulate a phone viewport and inputs on the host GPU. The controller test injects standard Gamepad API samples in slot two and exercises menu navigation, play, a held Start button and disconnecting.
 
-- Run `node tests/performance.mjs` to measure the quality tiers. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
+- Run `node tests/performance.mjs` to measure the quality tiers. Use `CONNECTED=9 SCENES=spill,threshold,dry,baths node tests/performance.mjs` to include seeded partitions and transfer through the open doors. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
 - Run `node tests/passes.mjs` to time individual render passes with WebGL timer queries. The default resolution is 3840 × 2160. The test requires the timer-query extension.
 - Run `node tests/visual.mjs dry-hall,2.122,7.63,0.923,-0.167` to save a camera view. The optional arguments after the room are x, z, yaw, pitch, eye height, flashlight and bounced light. Angles are in radians.
 - Run `ROOMS=256 LEVEL=3 node tests/stream.mjs` to drive a long walk through the renderer. Run `ROUTES=125 node --import tsx --test tests/receiver.test.ts` to walk between objectives across many seeds.
@@ -113,6 +113,8 @@ OMP_NUM_THREADS=12 npm run bake
 The first command targets specific rooms. The second checks the full library. A digest of the tracer and scene input skips up-to-date maps. Rebuilding everything takes hours on a multicore CPU. A preview can use smaller `SPP` and `BOUNCES` with `FORCE=1`. Run a normal bake again to restore release quality before committing.
 
 Use `npm run bake -- store threshold` after changing either side of the staff door. The two rooms share geometry in the tracer. Each has a closed-door base map and a separate lossless file in `public/light/hinge/` for the moving light. The tests check the input hashes, block addresses, filtering borders, neutral closed position and both directions of travel.
+
+A normal bake also regenerates [doorway transfer](../tools/bake/passages.ts). Use `npm run bake:passages` to rebuild it on its own. The C++ solver shares the [ray tests](../tools/bake/rays.hpp) with the main tracer. It saves full and narrow aperture coefficients in `public/light/reach/`. The outgoing energy comes from the uncompressed probe colors decoded from the release WebPs. It takes 36 bytes per plan in `src/engine/data/reach.bin`. The [browser test](../tests/passages.mjs) holds exposure still, removes a neighboring room and brings it back, then rotates it.
 
 A normal bake also regenerates stale compact files. To rebuild compact maps from complete full-resolution WebPs without running the tracer, use `npm run bake:compact`. The mobile manifest records the full map digest and the packing script version.
 

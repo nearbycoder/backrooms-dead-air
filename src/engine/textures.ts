@@ -25,10 +25,15 @@ async function bitmap(file: string, size?: number, background = false) {
   if (size) Object.assign(opts, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })
   return await createImageBitmap(blob, opts)
 }
-export async function lightMap(id: string, small = false) {
+export async function lightMap(id: string, small = false, background = false) {
   // Keep the production atlas layout and its lighting in the same release.
-  const version = import.meta.env.PROD ? '?bake=' + import.meta.env.LIGHT_VERSION : ''
-  const pixels = await bitmap('light/' + (small ? 'compact/' : '') + id + '.webp' + version)
+  const digest = id.startsWith('reach/') ? import.meta.env.PASSAGE_VERSION : import.meta.env.LIGHT_VERSION
+  const version = import.meta.env.PROD ? '?bake=' + digest : ''
+  const pixels = await bitmap(
+    'light/' + (small ? 'compact/' : '') + id + '.webp' + version,
+    undefined,
+    background,
+  )
   const tex = new T.Texture(pixels)
   tex.minFilter = tex.magFilter = T.LinearFilter
   tex.flipY = false

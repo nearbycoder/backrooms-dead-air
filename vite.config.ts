@@ -15,6 +15,10 @@ const meshVersion = createHash('sha256')
   .update(readFileSync(new URL('./src/engine/store-pack.json', import.meta.url)))
   .digest('hex')
   .slice(0, 10)
+const passageVersion = createHash('sha256')
+  .update(readFileSync(new URL('./public/light/reach/index.json', import.meta.url)))
+  .digest('hex')
+  .slice(0, 10)
 const lightVersion = createHash('sha256')
   .update(readFileSync(new URL('./public/light/index.json', import.meta.url)))
   .update(readFileSync(new URL('./tools/bake/compact.ts', import.meta.url)))
@@ -26,6 +30,7 @@ export default defineConfig({
     'import.meta.env.MEDIA_VERSION': JSON.stringify(mediaVersion),
     'import.meta.env.MESH_VERSION': JSON.stringify(meshVersion),
     'import.meta.env.LIGHT_VERSION': JSON.stringify(lightVersion),
+    'import.meta.env.PASSAGE_VERSION': JSON.stringify(passageVersion),
   },
   build: {
     target: 'es2022',

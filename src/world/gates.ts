@@ -83,6 +83,7 @@ export function thresholdWalls(seed: number, x: number, z: number, rotation: num
     } else {
       // Paired jambs agree about the clear width at both ends of the portal.
       const jamb = rng() < 0.36 ? (w - rng.range(1.24, 2.16)) * 0.5 : 0
+      r.ports.push({ ...port, w: jamb > 0.2 ? w - 2 * jamb : w })
       if (jamb > 0.2) {
         for (const sign of [-1, 1]) {
           wall((w - jamb) * 0.5 * sign, jamb)

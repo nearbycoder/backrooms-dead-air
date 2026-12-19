@@ -20,7 +20,7 @@ uniform sampler2D uBake;
 uniform bool uFirstHall;
 #include <hinge>
 uniform sampler2D uPlayback;
-uniform sampler2D uBough;
+uniform sampler2D uReach;
 uniform sampler2D uSigns;
 uniform sampler2D uSunDepth;
 uniform sampler2D uMotionDepth;
@@ -168,6 +168,7 @@ float shadow(sampler2D depth,vec3 p,float bias,vec2 slope){
 }
 #include <penumbra>
 #include <transport>
+#include <passages>
 #ifdef PHONE
 #include <phone>
 #else
@@ -324,7 +325,8 @@ void main(){
     col*=pow(max(albedo,vec3(.02))*(255./166.),vec3(1.7));
     rough=clamp(rough+.26*(maps.b-.58),.065,1.);
     if(style==41||style==42){
-        vec3 twig=texture(uBough,vUv).rgb;
+        // No conifer is in a room with a swinging stockroom panel.
+        vec3 twig=texture(uSwing,vUv).rgb;
         float snow=style==42?smoothstep(.413,.989,twig.g+.48*grain2-.249):0.;
         if(max(twig.r,snow)<.332)discard;
         float glow=.34+twig.b*1.34+.27*grain2;
@@ -715,7 +717,10 @@ void main(){
             direct+=vec3(1.,.257,.054)*1.78*(1.+.163*pulse)*max(.0,dot(N,normalize(pit)))/(.48+d2);
         }
     }
-    if(uRadius<13.&&vSurface.x<.01&&style==0&&vMap.x>=0.){
+    if(uTransfer>0.){
+        if(uBounce>0.&&vResponse.w<.01)
+            passageLight(direct,localNormal,mains*flicker*uGain);
+    }else if(uRadius<13.&&vSurface.x<.01&&style==0&&vMap.x>=0.){
         // The southern door in the first hall shares its lighting with the shop.
         float edge=max(abs(vLocal.x),uFirstHall?-vLocal.z:abs(vLocal.z));
         float rim=1.-smoothstep(0.,1.32,12.-edge);

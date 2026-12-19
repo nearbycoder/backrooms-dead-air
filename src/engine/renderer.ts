@@ -767,14 +767,16 @@ export class Engine {
   }
   // Weights depend on geometric distance, independent of which side of a
   // boundary contains the player's origin. Also used from the reflected eye.
-  neighborhood() {
+  neighborhood(dt = 0) {
     const near: Plate[] = []
     let weight = 0,
       fog = 0
     this.air.set(0, 0, 0)
     const dir = this.camera.getWorldDirection(this.gaze)
+    const detailedPassages = !this.wantsCompact
     for (const plate of this.plates.values()) {
       plate.update(this.camera, this.q, this.height)
+      plate.passage?.update(plate, this.plates, dt, detailedPassages)
       const d = plate.distance
       if (d < 9) near.push(plate)
       if (d < 1.81) {
@@ -815,7 +817,7 @@ export class Engine {
     this.dust.points.visible = false
     const show = p.room.landmark === 6
     if (!show && this.projector.texture) this.projector.clear()
-    const near = this.neighborhood()
+    const near = this.neighborhood(fx.dt)
     const suns = near.filter((p) => p.sunTarget !== undefined)
     const sun = suns[0],
       other = suns[1],

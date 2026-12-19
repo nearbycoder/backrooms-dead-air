@@ -8,6 +8,7 @@ const width = Number(process.env.W || 1920),
 const steps = Number(process.env.BENCH || 144)
 const levels = (process.env.LEVELS || '0,1,2,3,4,5').split(',').map(Number)
 const scenes = {
+  spill: ['wing-0678', -0.48, -10.99, Math.PI + 0.038, -0.014, 1.595, false],
   threshold: ['threshold', -0.67, 8.15, 0.012, -0.027, 1.59, false],
   dry: ['dry-hall', 2.122, 7.63, 0.698, -0.19, 1.6, true],
   hotel: ['court-4', 4.5, 10, 0.23, 0.38, 1.67, false],
@@ -28,7 +29,8 @@ try {
     deviceScaleFactor: Number(process.env.DPR || 1),
   })
   const errors = monitor(page)
-  await page.goto(local + 'tests/lab.html?level=' + levels[0], { waitUntil: 'load' })
+  const connect = process.env.CONNECTED ? '&connected=' + Number(process.env.CONNECTED) : ''
+  await page.goto(local + 'tests/lab.html?level=' + levels[0] + connect, { waitUntil: 'load' })
   await page.waitForFunction(() => window.labReady, null, { timeout: 45000 })
   const renderer = await page.evaluate(() => {
     const gl = g.gl.getContext(),
@@ -36,7 +38,7 @@ try {
     return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'Unknown'
   })
   console.log('GPU', renderer)
-  const report = { renderer, steps, width, height, measurements: [] }
+  const report = { renderer, steps, width, height, connected: process.env.CONNECTED, measurements: [] }
   for (const name of (process.env.SCENES || 'threshold,dry,hotel,baths').split(',')) {
     await page.evaluate((args) => view(...args), scenes[name])
     for (const level of levels) {
@@ -81,6 +83,8 @@ try {
             calls: g.gl.info.render.calls,
             triangles: g.gl.info.render.triangles,
             textures: g.gl.info.memory.textures,
+            passageMaps: [...g.plates.values()].filter((p) => !!p.shader.uniforms.uReach.value).length,
+            connected: [...g.plates.values()].filter((p) => !!p.passage).length,
             geometries: g.gl.info.memory.geometries,
             heapMiB: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576),
           }
@@ -88,6 +92,10 @@ try {
         { level, steps },
       )
       assert.ok(data.width > 100 && data.height > 100 && data.triangles > 500 && data.fps > 0)
+      if (connect && name === 'spill') {
+        assert.ok(data.connected >= 2)
+        if (level >= 2) assert.ok(data.passageMaps > 0)
+      }
       report.measurements.push({ name, ...data })
       console.log(
         name,

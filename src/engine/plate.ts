@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { PassageMap, PassageLight, passageUniforms } from './passages'
+import apertureShader from './shaders/passages.glsl?raw'
 import phone from './shaders/phone.glsl?raw'
 import motor from './shaders/motor.glsl?raw'
 import crt from './shaders/crt.glsl?raw'
@@ -52,6 +54,7 @@ const fragmentShader = roomFragment
   .replace('#include <skylight>', skylight)
   .replace('#include <penumbra>', penumbra)
   .replace('#include <transport>', transport)
+  .replace('#include <passages>', apertureShader)
   .replace('#include <relief>', relief)
   .replace('#include <fluorescent>', fluorescent)
   .replace('#include <interior>', interior)
@@ -110,6 +113,7 @@ export async function buildTemplate(r: Room, signs: Signs, compact = false, seed
     buildMovements(r, signs, compact, seed),
   ])
   const { shell, trim, panes } = structure(r, signs)
+  const passage = r.ports.length ? new PassageMap(r.id) : undefined
   let grouped: T.BufferGeometry | undefined
   const shade = shadowBatch(r),
     grit = debris(r, signs)
@@ -144,6 +148,7 @@ export async function buildTemplate(r: Room, signs: Signs, compact = false, seed
   return {
     room: r,
     sprig,
+    passage,
     movements,
     shell,
     trim,
@@ -182,6 +187,7 @@ export async function buildTemplate(r: Room, signs: Signs, compact = false, seed
       r.models.length > 0 ||
       r.rects.some((f) => f.m.metal > 0.4 || f.m.rough < 0.38),
     dispose() {
+      passage?.dispose()
       grouped?.dispose()
       for (const g of [shell, trim, panes, shade, grit, ...movements]) g.dispose()
       disposed = true
@@ -212,6 +218,7 @@ function packFixtures(room: Room) {
   }))
 }
 export class Plate {
+  readonly passage?: PassageLight
   private phone = false
   private programs = new Set<T.ShaderMaterial>()
   // Moving props and the static room use the same program variant. Some
@@ -295,6 +302,7 @@ export class Plate {
     public compact = false,
   ) {
     const { x, z, turn, seed, room } = place
+    if (data.passage && place.links?.ports.length) this.passage = new PassageLight(place)
     this.sources = packFixtures(room)
     if (room.tapeLight) this.deck = new TapeDeck(room, room.tapeLight)
     this.blockers = (place.solids ?? worldObstacles(room, place.links, x, z, turn * Q)).filter(
@@ -357,12 +365,15 @@ export class Plate {
       uTubePlane: this.deck?.plane ?? new T.Vector4(),
       uFilm: this.deck?.frame ?? new T.Vector4(-1, 0, 0, 0),
       uEmission: this.deck?.delta ?? new T.Vector3(),
-      uBough: data.sprig,
+      ...passageUniforms(this.passage),
+      uReach: null,
       uAlbedo: maps.albedo,
       uNormal: maps.normal,
       uSigns: maps.signs.tex,
       uBake: data.map,
-      uSwing: null,
+      // Neither room at the staff door contains a conifer. Share this
+      // sampler with needle cutouts, including indoor display trees.
+      uSwing: data.sprig,
       uDoorFrame: -1,
       uFirstHall: room.id === 'threshold',
       uFire: spec.exterior === 'camp',

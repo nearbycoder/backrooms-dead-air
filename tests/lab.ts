@@ -4,6 +4,8 @@ import { Decorations } from '../src/engine/objects'
 import { Engine, type RenderFX } from '../src/engine/renderer'
 import { buildDestination, builders } from '../src/world/outside/catalog'
 import { generate } from '../src/world/catalog'
+import { makeSection } from '../src/world/atlas'
+import type { Placement } from '../src/engine/plate'
 import { ARRIVAL } from '../src/world/threshold'
 import { STORE_START } from '../src/world/store'
 import '@fontsource-variable/inter/index.css'
@@ -37,10 +39,15 @@ async function view(
   torch = false,
   bounce = true,
 ) {
-  if (g.active?.place.key !== id) {
+  if (g.active?.room.id !== id) {
+    // Keep the same neighbors and camera for comparisons. Optionally build
+    // their seeded walls, clear openings and paired lighting as in play.
+    const connected = qs.has('connected') && !builders[id] && id !== 'store'
+    const insert = (p: Placement) =>
+      g.insert(connected ? makeSection(p.room, p.x, p.z, p.turn, p.seed, Number(qs.get('connected'))) : p)
     for (const d of decor.splice(0)) d.dispose()
     g.clear()
-    await g.insert({
+    await insert({
       key: id,
       x: 0,
       z: 0,
@@ -57,7 +64,7 @@ async function view(
         Array.from({ length: 9 }, async (_, i) => {
           const key = center.id + '-' + i
           if (key === id) return
-          await g.insert({
+          await insert({
             key,
             x: (i % 3) - a,
             z: Math.floor(i / 3) - b,
@@ -81,7 +88,7 @@ async function view(
         ].map(([x, z], i) => {
           const n = bathIDs.indexOf(id)
           const neighbor = n < 0 ? undefined : bathsAt(x - (n === 2 ? 1 : 0), z - (n > 1 ? n + 1 : n + 2))
-          return g.insert({
+          return insert({
             key: neighbor ?? id + i,
             x,
             z,
@@ -92,8 +99,9 @@ async function view(
         }),
       )
     }
-    g.use(id)
+    g.use(connected ? '0,0' : id)
     await Promise.all(Array.from(g.plates.values(), (p) => [p.waterReady, p.skyReady]).flat())
+    if (connected) await Promise.all(Array.from(g.plates.values(), (p) => p.passage?.ready))
     g.trimCache()
     for (const plate of g.plates.values()) decor.push(new Decorations(plate, new Set()))
   }
