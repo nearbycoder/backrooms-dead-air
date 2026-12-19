@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0e0e0a" />
+    <title>Lighting studies · Backrooms: Dead Air</title>
+    <meta
+      name="description"
+      content="Drag between matching frames from Backrooms: Dead Air. Explore bounced light, sunlight through a door, stained glass and reflections in six locations."
+    />
+    <link rel="canonical" href="https://nearbycoder.github.io/backrooms-dead-air/lighting/" />
+    <meta property="og:title" content="Lighting studies · Backrooms: Dead Air" />
+    <meta
+      property="og:image"
+      content="https://nearbycoder.github.io/backrooms-dead-air/lighting/frames/lobby-on.webp"
+    />
+    <link rel="icon" type="image/svg+xml" href="../mark.svg" />
+    <script type="module" crossorigin src="../assets/studies-XmAVpcwR.js"></script>
+    <link rel="modulepreload" crossorigin href="../assets/modulepreload-polyfill-BonPLR5H.js">
+    <link rel="stylesheet" crossorigin href="../assets/studies-6bODJvZg.css">
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <a class="brand" href="../" aria-label="Backrooms Dead Air home">
+          <svg viewBox="0 0 42 42" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" d="M1 40V2h40v38h-6V8H7v32zm10 0V12h20v28h-5V17H16v23zm9 0V21h2v19z" />
+          </svg>
+          DEAD AIR
+        </a>
+        <h1>Lighting studies</h1>
+        <a href="../" class="play"
+          ><svg viewBox="0 0 16 18" fill="currentColor" aria-hidden="true"><path d="M2 1l13 8-13 8z" /></svg
+          >Play game</a
+        >
+      </header>
+      <main>
+        <section class="stage" aria-labelledby="place">
+          <div id="compare">
+            <div id="images" aria-hidden="true"></div>
+            <div class="line" aria-hidden="true">
+              <i
+                ><svg viewBox="0 0 26 16" aria-hidden="true"><path d="m8 2-6 6 6 6m10-12 6 6-6 6" /></svg
+              ></i>
+            </div>
+            <input
+              type="range"
+              id="wipe"
+              min="0"
+              max="100"
+              value="44"
+              aria-label="Compare lighting"
+              aria-describedby="guide"
+            />
+            <span role="status" id="status">Loading frames…</span>
+            <button id="retry" hidden>Retry</button>
+          </div>
+          <div class="controls">
+            <span id="guide"
+              ><svg viewBox="0 0 22 18" aria-hidden="true">
+                <path d="m5 5-4 4 4 4m12-8 4 4-4 4M1 9h7m6 0h7M11 1v16" /></svg
+              >Drag to compare</span
+            >
+            <button type="button" id="expand" aria-pressed="false">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5" /></svg
+              ><span>Expand</span>
+            </button>
+          </div>
+        </section>
+        <section class="notes" aria-live="polite" aria-atomic="true">
+          <div>
+            <span class="stamp" id="effect">Bounced light</span>
+            <h2 id="place">The Threshold</h2>
+          </div>
+          <p id="caption"></p>
+        </section>
+        <nav aria-label="Choose a lighting study">
+          <div class="rail">
+            <h2>In-game captures</h2>
+            <span id="index">01 / 06</span>
+          </div>
+          <div id="playlist"></div>
+        </nav>
+      </main>
+      <footer>
+        <span>Captured in Three.js</span
+        ><a
+          href="https://github.com/nearbycoder/backrooms-dead-air/blob/dead-air/docs/world.md#lighting-and-performance"
+          >How the lighting works <span aria-hidden="true">↗</span></a
+        >
+      </footer>
+    </div>
+    <noscript>Enable JavaScript for the lighting comparison.</noscript>
+  </body>
+</html>
