@@ -99,7 +99,9 @@ async function setup(name) {
     opening = new Doorway(g, door)
     const site = makeSection(buildDestination(door.id), 0, 0, 0, hash(74, 1047))
     opening.link = site.door
-    opening.join(await g.prepare(site), new Set())
+    const landing = await g.prepare(site)
+    await Promise.all([landing.skyReady, landing.waterReady])
+    opening.join(landing, new Set())
     opening.frames = 24
   } else {
     await window.view(s.id, ...s.from.slice(0, 5))
