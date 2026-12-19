@@ -7,6 +7,7 @@ const width = Number(process.env.W || 1920),
   height = Number(process.env.H || 1080)
 const steps = Number(process.env.BENCH || 144)
 const levels = (process.env.LEVELS || '0,1,2,3,4,5').split(',').map(Number)
+const hunters = ['listener', 'attendant', 'spool']
 const scenes = {
   spill: ['wing-0678', -0.48, -10.99, Math.PI + 0.038, -0.014, 1.595, false],
   threshold: ['threshold', -0.67, 8.15, 0.012, -0.027, 1.59, false],
@@ -40,10 +41,15 @@ try {
   console.log('GPU', renderer)
   const report = { renderer, steps, width, height, connected: process.env.CONNECTED, measurements: [] }
   for (const name of (process.env.SCENES || 'threshold,dry,hotel,baths').split(',')) {
-    await page.evaluate((args) => view(...args), scenes[name])
+    const hunter = hunters.includes(name) ? name : null
+    const shot = hunter
+      ? ['threshold', -0.65, 8.25, 0, hunter === 'spool' ? -0.32 : 0.07, 1.59, true]
+      : scenes[name]
+    assert.ok(shot, 'Unknown benchmark ' + name)
+    await page.evaluate((args) => view(...args), shot)
     for (const level of levels) {
       const data = await page.evaluate(
-        async ({ level, steps }) => {
+        async ({ level, steps, hunter }) => {
           g.quality(level)
           const switchTime = performance.now()
           while (
@@ -55,6 +61,14 @@ try {
           }
           const yaw = g.camera.rotation.y
           const x0 = g.camera.position.x
+          let model, stance
+          if (hunter) {
+            const { Creature, idle } = await import('/src/engine/creature.ts')
+            model = new Creature(hunter, decor.find((d) => d.plate === g.active).mobile)
+            await model.ready
+            model.attach(g.scene)
+            stance = { ...idle, speed: 4.2, alert: 1 }
+          }
           const t = []
           let prev = 0
           for (let i = -20; i < steps; i++) {
@@ -65,10 +79,22 @@ try {
             g.camera.rotation.y = yaw + 0.222 * Math.sin((i / steps) * Math.PI * 2)
             g.camera.position.x = x0 + 0.551 * Math.cos((i / steps) * Math.PI * 2)
             for (const item of decor) item.update(fx.time, false, level === 0)
+            if (model) {
+              // Approach the flashlight from six metres, with the last
+              // strides very close to the camera. Use the game walk cycle.
+              const progress = Math.max(i, 0) / Math.max(steps - 1, 1)
+              const travel = 4.86 * progress
+              const sway = 0.116 * Math.sin(10 * progress)
+              model.place(x0 + sway, 0, 2.25 + travel, -sway, 0)
+              stance.time = 8 + i / 60
+              stance.phase = travel * (hunter === 'spool' ? 3.98 : 2.87)
+              model.pose(stance)
+            }
             g.render(fx)
           }
           g.camera.position.x = x0
           g.camera.rotation.y = yaw
+          model?.dispose()
           t.sort((a, b) => a - b)
           const round = (x) => Math.round(x * 10) / 10
           const stat = (q) => round(t[Math.min(t.length - 1, Math.floor(t.length * q))])
@@ -89,7 +115,7 @@ try {
             heapMiB: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576),
           }
         },
-        { level, steps },
+        { level, steps, hunter },
       )
       assert.ok(data.width > 100 && data.height > 100 && data.triangles > 500 && data.fps > 0)
       if (connect && name === 'spill') {

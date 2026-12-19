@@ -169,6 +169,7 @@ float shadow(sampler2D depth,vec3 p,float bias,vec2 slope){
 #include <penumbra>
 #include <transport>
 #include <passages>
+#include <hunter>
 #ifdef PHONE
 #include <phone>
 #else
@@ -307,23 +308,30 @@ void main(){
         return;
     }
     if(vSurface.x<.01&&baseN.y>.96){tex=vP.xz;projected=V.xz;}
-    vec2 rep=tex/vSurface.y+vec2(uSeed*.47,.29*uSeed)*step(.1,vSurface.x);
+    bool actor=uMobileProp&&vMap.x< -1.5;
+    if(actor)tex=vUv;
+    float variation=actor?0.:uSeed*step(.1,vSurface.x);
+    vec2 rep=tex/vSurface.y+vec2(.47,.29)*variation;
     vec2 dx=dFdx(rep),dy=dFdy(rep);
     vec2 footprint=(abs(dx)+abs(dy))*vSurface.y;
     float aa=clamp(max(footprint.x,footprint.y),.0002,.2);
     float nv=sat(dot(V,baseN));
-    rep=reliefUV(rep,projected,nv,aa,dist);
+    if(!actor)rep=reliefUV(rep,projected,nv,aa,dist);
     vec3 uvw=vec3(rep,vSurface.x);
     vec3 albedo=textureGrad(uAlbedo,uvw,dx,dy).rgb;
     vec3 maps=textureGrad(uNormal,uvw,dx,dy).rgb;
     vec2 b=(maps.rg*2.-1.)*vSurface.w;
-    float grain1=grain(tex*.79+uSeed*step(.1,vSurface.x));
-    float grain2=noise(tex*3.51+uSeed*step(.1,vSurface.x));
+    float grain1=grain(tex*.79+variation);
+    float grain2=noise(tex*3.51+variation);
     float stain=grain1*.73+.27*grain2;
     float joint=0.;
     float occlusion=1.;
     col*=pow(max(albedo,vec3(.02))*(255./166.),vec3(1.7));
     rough=clamp(rough+.26*(maps.b-.58),.065,1.);
+    if(actor){
+        skinMaterial(style,rep,aa,nv,maps.b,col,b,rough);
+        occlusion*=.23+.77*sat(vMap.y);
+    }
     if(style==41||style==42){
         // No conifer is in a room with a swinging stockroom panel.
         vec3 twig=texture(uSwing,vUv).rgb;
@@ -659,6 +667,7 @@ void main(){
     vec3 change=axis.y>max(axis.x,axis.z)?vec3(b.x,0,-b.y):
                 (axis.z>axis.x?vec3(b,0.):vec3(0.,b.y,-b.x));
     change=transpose(toTexture)*change;
+    if(actor)change=skinSlope(baseN,dx,dy,b);
     if(vSurface.x<.01&&baseN.y>.96)change=vec3(b.x,0.,b.y);
     if(water>.5)change=vec3(b.x,0.,-b.y);
 #ifdef MEADOW
@@ -678,6 +687,8 @@ void main(){
         occlusion*=1.-.39*cavity;
     }
     vec3 f=mix(vec3(mix(.035,.021,wet)),vTint,metal);
+    if(style==50)f=vec3(.013);
+    if(style==54)f=vec3(.001);
     vec3 gloss=vec3(0);
 #ifndef PHONE
     bool shine=uPass<.5&&uLevel>=1.&&rough<.82&&dist<19.&&uLamps[0].w>=0.;
@@ -785,6 +796,7 @@ void main(){
         direct*=.979-.842*pow5(1.-sat(dot(V,N)));
         gloss*=1.27;
     }
+    if(actor)gloss*=(.26+.74*sat(vMap.y))*(style==54?.075:1.);
     vec3 result=col*direct*occlusion*(1.-.62*metal)+gloss;
     if(uDepthPool>0.&&vLocal.x<3.4&&vLocal.y<-.05&&abs(vLocal.z)<7.51){
         float focus=refractedLight(vLocal.xz-uLocalSun.xz*vLocal.y*.85,aa);

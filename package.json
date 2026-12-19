@@ -12,6 +12,7 @@
     "bake": "tsx tools/bake/bake.ts",
     "bake:compact": "tsx tools/bake/pack.ts",
     "bake:passages": "tsx tools/bake/reach.ts",
+    "bake:hunters": "tsx tools/bake/contact.ts",
     "bake:finish": "node tools/bake/finish.mjs",
     "bake:clouds": "tsx tools/bake/clouds.ts",
     "bake:water": "node tools/bake/water.mjs",

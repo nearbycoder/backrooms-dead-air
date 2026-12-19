@@ -52,6 +52,7 @@ const cases = [
   ['channel', { MOBILE: '1' }],
   'encounters',
   ['encounters', { DEFEND: '1' }],
+  'hunters',
   'hunt',
   'explore',
   ['explore', { BONUS: '1' }],

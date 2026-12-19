@@ -45,6 +45,7 @@ try {
       if (actorPos) {
         const plate = window.g.active
         actor = new Creature('attendant', window.decor.find((d) => d.plate === plate).mobile)
+        await actor.ready
         actor.attach(window.g.scene)
       }
       offset = start

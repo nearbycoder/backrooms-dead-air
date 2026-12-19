@@ -31,7 +31,9 @@ const foliageMask = `
   uniform sampler2D branch;
   in vec3 needle;
   void cutBough(){
-    if(needle.z>.1){
+    // Styles 41 and 42 use the cutout. Higher style indices include
+    // solid lamp housings, vehicles and the cloth on moving creatures.
+    if(needle.z>.5&&needle.z<2.5){
       vec2 coverage=texture(branch,needle.xy).rg;
       if(max(coverage.r,coverage.g*step(1.5,needle.z))<.344)discard;
     }

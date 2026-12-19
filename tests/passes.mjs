@@ -22,7 +22,8 @@ const b = await browser()
 try {
   const p = await b.newPage({ viewport: { width, height } })
   const errors = monitor(p)
-  await p.goto(local + 'tests/lab.html?level=' + level + (process.env.SOLO ? '&solo' : ''))
+  const connect = process.env.CONNECTED ? '&connected=' + Number(process.env.CONNECTED) : ''
+  await p.goto(local + 'tests/lab.html?level=' + level + (process.env.SOLO ? '&solo' : connect))
   await p.waitForFunction(() => window.labReady)
   const available = await p.evaluate((shadows) => {
     window.g.fixtureShadows.enabled = shadows

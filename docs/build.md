@@ -72,7 +72,7 @@ BONUS=1 node tests/explore.mjs
 
 The HDR test uses a simulated display capability with actual WebGPU readback. On Linux with a working Vulkan installation, run `VULKAN=1 node tests/hdr.mjs`. This does not measure a physical display. The touch tests emulate a phone viewport and inputs on the host GPU. The controller test injects standard Gamepad API samples in slot two and exercises menu navigation, play, a held Start button and disconnecting.
 
-- Run `node tests/performance.mjs` to measure the quality tiers. Use `CONNECTED=9 SCENES=spill,threshold,dry,baths node tests/performance.mjs` to include seeded partitions and transfer through the open doors. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
+- Run `node tests/performance.mjs` to measure the quality tiers. Use `CONNECTED=9 SCENES=spill,threshold,dry,baths node tests/performance.mjs` to include seeded partitions and transfer through the open doors. To measure the last few steps of a pursuit with the flashlight on, run `SCENES=listener,attendant,spool node tests/performance.mjs`. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
 - Run `node tests/passes.mjs` to time individual render passes with WebGL timer queries. The default resolution is 3840 × 2160. The test requires the timer-query extension.
 - Run `node tests/visual.mjs dry-hall,2.122,7.63,0.923,-0.167` to save a camera view. The optional arguments after the room are x, z, yaw, pitch, eye height, flashlight and bounced light. Angles are in radians.
 - Run `ROOMS=256 LEVEL=3 node tests/stream.mjs` to drive a long walk through the renderer. Run `ROUTES=125 node --import tsx --test tests/receiver.test.ts` to walk between objectives across many seeds.
@@ -100,6 +100,12 @@ node tools/models/sprig.mjs
 Pass a family to rebuild just those meshes, for example `npm run models -- chair`. The `--compact` argument limits the run to compact meshes. Set `BLEND_SAMPLE=1` to also save the sample collection in `.work/props.blend`. Create `.work/` first when starting from a fresh checkout.
 
 If the plan grammar changes, `npm run curate` searches for the accepted set of seed offsets and rewrites the variants file. This can change many downstream sections. If those plans or their dressing change, use `npm run stages` to select sites for the moving scenes. Review these locations in the renderer. After changing room geometry, run `npm run catalog` to refresh target positions, signs and portal masks. Then bake the lighting and run the tests.
+
+### Hunter lighting
+
+Run `npm run bake:hunters` after changing a [hunter mesh](../src/engine/hunter-rig.ts), its reference poses or the [visibility calculation](../tools/bake/contact.py). This uses Blender in background mode and writes the three sets of lighting samples to `src/engine/data/hunters.bin`. Set `BLENDER` to override the executable. The room lightmaps are independent of this step.
+
+The [rig test](../tests/hunter-light.test.ts) checks the bake against a digest of the posed meshes and checks texture coordinates throughout a stride. With the development server running, `node tests/hunters.mjs` compares each flashlight shadow with the corresponding solid mesh and isolates the contribution from the baked visibility on Phone and High.
 
 ### Light transport
 

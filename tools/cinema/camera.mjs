@@ -108,6 +108,7 @@ async function setup(name) {
     const plate = g.active
     const mat = decor.find((d) => d.plate === plate).mobile
     monster = new Creature('listener', mat)
+    await monster.ready
     monster.attach(g.scene)
   }
   for (let j = 0; j < 3; j++) shoot(0, 0.833)

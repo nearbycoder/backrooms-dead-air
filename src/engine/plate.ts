@@ -2,6 +2,7 @@ import * as T from 'three'
 import { PassageMap, PassageLight, passageUniforms } from './passages'
 import apertureShader from './shaders/passages.glsl?raw'
 import phone from './shaders/phone.glsl?raw'
+import hunter from './shaders/hunter.glsl?raw'
 import motor from './shaders/motor.glsl?raw'
 import crt from './shaders/crt.glsl?raw'
 import environment from './shaders/environment.glsl?raw'
@@ -65,6 +66,7 @@ const fragmentShader = roomFragment
   .replace('#include <crt>', crt)
   .replace('#include <motor>', motor)
   .replace('#include <phone>', phone)
+  .replace('#include <hunter>', hunter)
   .replace('#include <visibility>', visibility)
   .replace('#include <luminaires>', luminaires)
   .replace('#include <panels>', panels)
