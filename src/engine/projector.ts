@@ -1,12 +1,15 @@
 import * as T from 'three'
 import { FullPass, target } from './optics'
-const record = `
+import { radiance } from './radiance'
+const record =
+  radiance +
+  `
 in vec2 vUv;out vec4 color;uniform sampler2D source;
 void main(){
   vec2 size=vec2(textureSize(source,0));
   float k=(size.x/size.y)*(9./16.);
   vec2 uv=.5+(vUv-.5)*min(vec2(1),vec2(1./k,k));
-  vec3 c=texture(source,uv).rgb;
+  vec3 c=readLight(texture(source,uv).rgb);
   color=vec4(c/(.27+c),1.);
 }`
 
@@ -17,6 +20,9 @@ export class Projector {
   private copy = new FullPass(record, { source: null })
   private next = 0
   private position = 0
+  constructor(hdr: boolean) {
+    if (!hdr) this.copy.mat.defines.BYTE_LIGHT = 1
+  }
   get texture() {
     return this.frames[this.position]?.texture ?? this.frames[0]?.texture ?? null
   }

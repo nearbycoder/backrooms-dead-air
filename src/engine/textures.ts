@@ -1,3 +1,4 @@
+import { unpack, type Volume } from './volume'
 import { asset } from './transfer'
 import * as T from 'three'
 import { LAYERS } from '../world/surfaces'
@@ -116,28 +117,36 @@ export function waterField(small: boolean) {
   promise.catch(() => poolFields.delete(small))
   return promise
 }
-export async function loadField(file: string) {
-  const image = await bitmap(file)
-  const canvas = document.createElement('canvas')
-  const w = (canvas.width = image.width),
-    h = (canvas.height = image.height)
-  const size = w / 3,
-    frames = h / size
-  if (!Number.isInteger(frames) || !Number.isInteger(size)) throw Error('Invalid 3D texture ' + file)
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-  ctx.drawImage(image, 0, 0)
-  image.close()
-  const source = ctx.getImageData(0, 0, w, h).data
-  const data = new Uint8Array(size * h * 4)
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < size; x++) {
-      const start = 4 * (w * y + x),
-        k = 4 * (size * y + x)
-      data[k] = source[start]
-      data[k + 1] = source[start + size * 4]
-      data[k + 2] = source[start + size * 8]
-      data[k + 3] = 255
+// These are occasional large transfers, usually one pool and one sky at
+// a time. Release the worker and the decoder as soon as the volume arrives.
+async function decodeField(blob: Blob): Promise<Volume> {
+  if (typeof OffscreenCanvas !== 'undefined' && window.Worker) {
+    let worker: Worker | undefined
+    let timer = 0
+    try {
+      const task = new Worker(new URL('./volume.worker.ts', import.meta.url), { type: 'module' })
+      worker = task
+      const volume = await new Promise<Volume | null>((resolve) => {
+        timer = window.setTimeout(() => resolve(null), 8000)
+        task.onmessage = ({ data }) => resolve(data)
+        task.onerror = (event) => {
+          event.preventDefault()
+          resolve(null)
+        }
+        task.postMessage(blob)
+      })
+      if (volume) return volume
+    } catch {
+      // Workers may be disabled by the browser or the host page.
+    } finally {
+      window.clearTimeout(timer)
+      worker?.terminate()
     }
+  }
+  return unpack(blob, document.createElement('canvas'))
+}
+export async function loadField(file: string) {
+  const { data, size, frames } = await decodeField(await asset(root + file))
   const t = new T.Data3DTexture(data, size, size, frames)
   t.wrapR = t.wrapS = t.wrapT = T.RepeatWrapping
   t.magFilter = t.minFilter = T.LinearFilter

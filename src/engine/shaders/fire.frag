@@ -41,5 +41,5 @@ void main(){
         trans*=1.-alpha;
         p+=ray*stride;
     }
-    color=vec4(flame,1.);
+    color=emission(flame,1.);
 }

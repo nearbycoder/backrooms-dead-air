@@ -1,6 +1,6 @@
 // Follow the visible receiver to the first tape, leave and come back. This
 // works on the public site with ordinary player input and no game internals.
-import { browser, monitor, local } from './browser.mjs'
+import { byteColorBuffers, browser, monitor, local } from './browser.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 fs.mkdirSync('.work/shots', { recursive: true })
@@ -8,6 +8,7 @@ const b = await browser()
 try {
   const p = await b.newPage({ viewport: { width: 1366, height: 768 } })
   const errors = monitor(p)
+  if (process.env.BYTE) await p.addInitScript(byteColorBuffers)
   const photo = async (name) => p.screenshot({ path: '.work/shots/first-' + name + '.jpg', quality: 92 })
   await p.goto(local, { waitUntil: 'load' })
   await p.click('#play')

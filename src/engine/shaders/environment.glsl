@@ -37,7 +37,7 @@ vec3 readProbe(samplerCube capture,vec3 center,vec3 ray,float reach,float rough)
         weight*=1.-smoothstep(.82,.971,depth/uProbeRange);
         dir=offset+ray*mix(reach,min(reach,max(.08,hit)),weight);
     }
-    return textureLod(capture,dir,lod).rgb;
+    return glareRange*textureLod(capture,dir,lod).rgb;
 }
 vec3 fresnelEnv(vec3 N,vec3 V,vec3 f,float rough,float wet,float water,out vec4 ghost){
     ghost=vec4(0.);
@@ -60,6 +60,7 @@ vec3 fresnelEnv(vec3 N,vec3 V,vec3 f,float rough,float wet,float water,out vec4 
         vec2 warp=N.xz*(.017+.036*water)/max(.55,nv);
         float mask=sat(min(min(coord.x,1.-coord.x),min(coord.y,1.-coord.y))*19.);
         vec4 image=textureLod(uMirror,clamp(coord+warp,.005,.995),rough*3.7);
+        image.rgb=readLight(image.rgb);
         // A reflection-only figure blots out the tiles behind it. Preserve
         // the moving surface normal, depth clipping and roughness of the water.
         if(uHaunting==1&&water>.5)ghost=vec4(image.rgb,uMirrorPower*mask*(1.-smoothstep(.024,.93,image.a)));

@@ -119,5 +119,5 @@ void main(){
         vec3 layer=mix(col,vapor(col,rd,h,angle),smoothstep(.001,.057,h));
         col=mix(analytic,layer,fill);
     }else col=analytic;
-    color=vec4(col,1);
+    color=vec4(storeLight(col),1);
 }

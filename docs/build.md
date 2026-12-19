@@ -37,6 +37,8 @@ node tests/controller.mjs
 node tests/graphics.mjs
 node tests/staging.mjs
 node tests/lighting.mjs
+node tests/radiance.mjs
+node tests/exposure.mjs
 node tests/transport.mjs
 node tests/fixture-shadows.mjs
 node tests/panels.mjs
@@ -48,6 +50,7 @@ node tests/coverage.mjs
 node tests/air.mjs
 node tests/scattering.mjs
 node tests/skies.mjs
+node tests/volumes.mjs
 node tests/meadow.mjs
 node tests/doors.mjs
 node tests/origin.mjs
@@ -75,6 +78,9 @@ BONUS=1 node tests/explore.mjs
 The HDR test uses a simulated display capability with actual WebGPU readback. On Linux with a working Vulkan installation, run `VULKAN=1 node tests/hdr.mjs`. This does not measure a physical display. The touch tests emulate a phone viewport and inputs on the host GPU. The controller test injects standard Gamepad API samples in slot two and exercises menu navigation, play, a held Start button and disconnecting.
 
 - Run `node tests/performance.mjs` to measure the quality tiers. Use `CONNECTED=9 SCENES=spill,threshold,dry,baths node tests/performance.mjs` to include seeded partitions and transfer through the open doors. To measure the last few steps of a pursuit with the flashlight on, run `SCENES=listener,attendant,spool node tests/performance.mjs`. For a single 4K pass use `W=3840 H=2160 LEVELS=5 BENCH=144 node tests/performance.mjs`.
+- Run `LEVELS=0,1,2,3,4,5 node tests/radiance.mjs` to compare the final pictures with and without floating-point color attachments across all presets. Set `W=1920 H=1080 LEVELS=3,5` to exercise the high-resolution passes. Use `BYTE=1` with the lighting, fixture-shadows, first-run, portals or resume tests to force the 8-bit path.
+- Run `node tests/exposure.mjs` to verify the camera response to changing light at simulated 30, 120 and 240 Hz. This exercises the light meter separately from the speed of the display.
+- Run `node tests/volumes.mjs` to compare the decoded water and cloud fields with workers enabled and blocked and check the size of the temporary canvas.
 - Run `node tests/passes.mjs` to time individual render passes with WebGL timer queries. The default resolution is 3840 × 2160. The test requires the timer-query extension.
 - Run `node tests/visual.mjs dry-hall,2.122,7.63,0.923,-0.167` to save a camera view. The optional arguments after the room are x, z, yaw, pitch, eye height, flashlight and bounced light. Angles are in radians.
 - Run `ROOMS=256 LEVEL=3 node tests/stream.mjs` to drive a long walk through the renderer. Run `ROUTES=125 node --import tsx --test tests/receiver.test.ts` to walk between objectives across many seeds.

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { emission } from './radiance'
 import skylight from './shaders/skylight.glsl?raw'
 import { random } from '../world/math'
 import type { Engine } from './renderer'
@@ -69,11 +70,11 @@ const fragmentShader = `
 in vec3 scatter;out vec4 color;
 void main(){
   vec2 q=gl_PointCoord-.5;
-  color=vec4(scatter*exp(-dot(q,q)*11.21),1.);
+  color=emission(scatter*exp(-dot(q,q)*11.21),1.);
 }`
 export class Dust {
   points: T.Points<T.BufferGeometry, T.ShaderMaterial>
-  constructor() {
+  constructor(hdr: boolean) {
     const g = new T.BufferGeometry(),
       rng = random(1987)
     const vertices = Float32Array.from({ length: count * 3 }, () => rng())
@@ -102,6 +103,7 @@ export class Dust {
       vertexShader,
       fragmentShader,
     })
+    emission(mat, !hdr)
     this.points = new T.Points(g, mat)
     this.points.layers.set(1)
     this.points.visible = false

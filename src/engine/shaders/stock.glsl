@@ -21,9 +21,8 @@ vec3 lens(vec3 radiance,vec2 uv,float r2,float strength) {
     vec3 wide=texture(uVeil,uv).rgb;
     // A little more wide-angle scatter at long wavelengths.
     vec3 glow=tight*vec3(.102,.106,.104)+wide*vec3(.073,.066,.061);
-    radiance+=glow;
-    vec4 meter=texture(uAdapt,vec2(.5));
-    radiance*=uEV*meter.r*(2.*meter.gba);
+    radiance+=glareRange*glow;
+    radiance*=uEV*vMeter.r*vMeter.gba;
     float vignette=smoothstep(.027,.56,r2)*(.158+.316*strength+.37*uPressure);
     return radiance*(1.-vignette);
 }

@@ -1,7 +1,7 @@
 // Test the normal held movement control through the plane in both directions.
 // Fixtures put the player on a clear approach to each entrance, and later by
 // its photograph. Run with SLOW=1 to delay the first exterior light map.
-import { browser, local, monitor } from './browser.mjs'
+import { byteColorBuffers, browser, local, monitor } from './browser.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 fs.mkdirSync('.work/shots', { recursive: true })
@@ -9,6 +9,7 @@ const b = await browser()
 try {
   const page = await b.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = monitor(page)
+  if (process.env.BYTE) await page.addInitScript(byteColorBuffers)
   let refused = false
   if (process.env.FAIL)
     await page.route(/\/light\/(?:compact\/)?last-fill\.webp(?:\?.*)?$/, async (route) => {

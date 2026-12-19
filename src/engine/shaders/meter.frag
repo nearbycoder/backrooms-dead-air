@@ -16,7 +16,7 @@ void main(){
         float l=texture(meter,uv).a;
         sum+=k*l;
         weight+=k;
-        vec3 sampleRGB=texture(source,uv).rgb;
+        vec3 sampleRGB=readLight(texture(source,uv).rgb);
         float gray=dot(sampleRGB,vec3(.33333));
         balance+=k*(sampleRGB+.04)/(gray+.04);
     }
@@ -24,10 +24,12 @@ void main(){
     float value=base*clamp(.157/max(lum,.001),.36,2.28);
     // The camera never completely neutralizes the local color of the air.
     vec3 correction=clamp(vec3(1.)-.158*(balance/weight-1.),.81,1.23);
-    vec4 last=texture(previous,vec2(.5));
+    vec4 last=readMeter(previous);
     float dt=clamp(delta,0.,1.);
     float t=1.-exp(-dt*(value<last.r?5.:1.45));
-    vec4 target=vec4(value,correction*.5);
+    vec4 target=vec4(value,correction);
     vec4 rate=vec4(t,vec3(1.-exp(-dt*.89)))*(1.-hold);
-    outColor=last.r<.001?target:mix(last,target,rate);
+    vec4 measured=last.r<.001?target:mix(last,target,rate);
+    vec4 digits=255.*clamp(measured/meterRange,0.,1.);
+    outColor=gl_FragCoord.x<1.?floor(digits)/255.:fract(digits);
 }

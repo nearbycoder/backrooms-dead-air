@@ -15,8 +15,8 @@ vec3 restore(vec3 c){
 vec3 edgeFilter(vec2 uv,vec3 center){
     if(!uFilter||uAO<1)return center;
     vec2 h=vec2(uPixel.x*.912,0.),v=vec2(0.,uPixel.y*.912);
-    vec3 left=texture(uScene,uv-h).rgb,right=texture(uScene,uv+h).rgb;
-    vec3 top=texture(uScene,uv+v).rgb,bottom=texture(uScene,uv-v).rgb;
+    vec3 left=readLight(texture(uScene,uv-h).rgb),right=readLight(texture(uScene,uv+h).rgb);
+    vec3 top=readLight(texture(uScene,uv+v).rgb),bottom=readLight(texture(uScene,uv-v).rgb);
     float a=response(left),b=response(right),c=response(top),d=response(bottom);
     float mid=response(center);
     float peak=max(max(a,b),max(c,d)),floorLight=min(min(a,b),min(c,d));
@@ -27,8 +27,8 @@ vec3 edgeFilter(vec2 uv,vec3 center){
     tangent*=uPixel*(.842/max(.044,strength));
     float contrast=abs(.25*(a+b+c+d)-mid)/range;
     float directional=smoothstep(.069,.157,strength);
-    vec3 x=textureLod(uScene,uv-tangent,0.).rgb;
-    vec3 y=textureLod(uScene,uv+tangent,0.).rgb;
+    vec3 x=readLight(textureLod(uScene,uv-tangent,0.).rgb);
+    vec3 y=readLight(textureLod(uScene,uv+tangent,0.).rgb);
     vec3 along=(mapDown(x)+mapDown(y))*.5;
     vec3 soft=.25*(mapDown(left)+mapDown(right)+mapDown(top)+mapDown(bottom));
     vec3 color=mix(mapDown(center),along,.48*directional);

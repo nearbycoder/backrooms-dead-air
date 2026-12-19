@@ -21,6 +21,7 @@ import {
   targetAt,
   type Target,
 } from './records'
+import { byteUnlit } from '../engine/radiance'
 import { Decorations, marker } from '../engine/objects'
 import { $ } from '../ui/config'
 type Mark = { p: V; n: V }
@@ -30,6 +31,7 @@ const chalk = new T.MeshBasicMaterial({
   polygonOffset: true,
   polygonOffsetFactor: -1,
 })
+const byteChalk = byteUnlit(chalk.clone())
 export class Exploration {
   decorations = new Map<string, Decorations>()
   pairs = new Map<string, string>()
@@ -84,7 +86,7 @@ export class Exploration {
       plate = g.engine.plates.get(key)
     if (!plate) return
     const list = this.visibleMarks.get(key) || []
-    const mesh = new T.Mesh(marker(hash(g.seed, list.length)), chalk)
+    const mesh = new T.Mesh(marker(hash(g.seed, list.length)), plate.byteLighting ? byteChalk : chalk)
     const n = new T.Vector3(...mark.n)
     mesh.position.fromArray(mark.p).addScaledVector(n, 0.009)
     mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), n)

@@ -1,9 +1,10 @@
-import { browser, local, monitor } from './browser.mjs'
+import { byteColorBuffers, browser, local, monitor } from './browser.mjs'
 import assert from 'node:assert/strict'
 const b = await browser()
 try {
   const p = await b.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = monitor(p)
+  if (process.env.BYTE) await p.addInitScript(byteColorBuffers)
   await p.goto(local)
   await p.click('#play')
   const ready = () => p.waitForSelector('#hud:not([hidden])')

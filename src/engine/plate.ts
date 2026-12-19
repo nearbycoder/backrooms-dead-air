@@ -28,6 +28,7 @@ import type { Signs } from './signs'
 import { uniforms } from './optics'
 import { stock, swingMap, swings } from '../world/stockroom'
 import roomVertex from './shaders/room.vert?raw'
+import { radiance } from './radiance'
 import roomFragment from './shaders/room.frag?raw'
 import ceramic from './shaders/ceramic.glsl?raw'
 import dial from './shaders/dial.glsl?raw'
@@ -50,28 +51,31 @@ export const lighting = hinge
   .replaceAll('HINGE_HEADER', swingMap.header + '.0')
   .replaceAll('HINGE_COLUMNS', swingMap.columns + '.0')
 const vertexShader = roomVertex.replace('#include <hinge>', lighting).replace('#include <probes>', probes)
-const fragmentShader = roomFragment
-  .replace('#include <hinge>', lighting)
-  .replace('#include <skylight>', skylight)
-  .replace('#include <penumbra>', penumbra)
-  .replace('#include <transport>', transport)
-  .replace('#include <passages>', apertureShader)
-  .replace('#include <relief>', relief)
-  .replace('#include <fluorescent>', fluorescent)
-  .replace('#include <interior>', interior)
-  .replace('#include <dial>', dial)
-  .replace('#include <ceramic>', ceramic)
-  .replace('#include <water>', water)
-  .replace('#include <environment>', environment)
-  .replace('#include <crt>', crt)
-  .replace('#include <motor>', motor)
-  .replace('#include <phone>', phone)
-  .replace('#include <hunter>', hunter)
-  .replace('#include <visibility>', visibility)
-  .replace('#include <luminaires>', luminaires)
-  .replace('#include <panels>', panels)
-  .replace('#include <fixtureShadows>', fixtureShadows)
+const fragmentShader =
+  radiance +
+  roomFragment
+    .replace('#include <hinge>', lighting)
+    .replace('#include <skylight>', skylight)
+    .replace('#include <penumbra>', penumbra)
+    .replace('#include <transport>', transport)
+    .replace('#include <passages>', apertureShader)
+    .replace('#include <relief>', relief)
+    .replace('#include <fluorescent>', fluorescent)
+    .replace('#include <interior>', interior)
+    .replace('#include <dial>', dial)
+    .replace('#include <ceramic>', ceramic)
+    .replace('#include <water>', water)
+    .replace('#include <environment>', environment)
+    .replace('#include <crt>', crt)
+    .replace('#include <motor>', motor)
+    .replace('#include <phone>', phone)
+    .replace('#include <hunter>', hunter)
+    .replace('#include <visibility>', visibility)
+    .replace('#include <luminaires>', luminaires)
+    .replace('#include <panels>', panels)
+    .replace('#include <fixtureShadows>', fixtureShadows)
 export interface Maps {
+  hdr: boolean
   albedo: T.DataArrayTexture
   normal: T.DataArrayTexture
   signs: Signs
@@ -220,6 +224,7 @@ function packFixtures(room: Room) {
   }))
 }
 export class Plate {
+  readonly byteLighting: boolean
   readonly passage?: PassageLight
   private phone = false
   private programs = new Set<T.ShaderMaterial>()
@@ -233,6 +238,7 @@ export class Plate {
   }
   private configure(material: T.ShaderMaterial) {
     const flags = material.defines
+    if (this.byteLighting) flags.BYTE_LIGHT = 1
     delete flags.PHONE
     delete flags.BUILDING
     delete flags.WINDOWLESS
@@ -303,6 +309,7 @@ export class Plate {
     assets: T.BufferGeometry,
     public compact = false,
   ) {
+    this.byteLighting = !maps.hdr
     const { x, z, turn, seed, room } = place
     if (data.passage && place.links?.ports.length) this.passage = new PassageLight(place)
     this.sources = packFixtures(room)
@@ -348,6 +355,7 @@ export class Plate {
     this.haze = vector(linear(spec.tint)).multiplyScalar(spec.exterior ? 0.96 : 0.142)
     if (spec.exterior) {
       this.sky = sky(spec.exterior, this.sun, this.day)
+      if (this.byteLighting) this.sky.material.defines.BYTE_LIGHT = 1
       this.scene.add(this.sky)
     }
     const drips = Array.from(
@@ -636,7 +644,7 @@ export class Plate {
         glslVersion: T.GLSL3,
         side: T.DoubleSide,
         uniforms: this.shader.uniforms,
-        defines: { REFLECTED: 1 },
+        defines: this.byteLighting ? { REFLECTED: 1, BYTE_LIGHT: 1 } : { REFLECTED: 1 },
         vertexShader,
         fragmentShader,
       })

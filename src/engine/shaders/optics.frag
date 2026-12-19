@@ -6,7 +6,6 @@ uniform sampler2D uBloom;
 uniform sampler2D uVeil;
 uniform sampler2D uFineLight;
 uniform sampler2D uScattered;
-uniform sampler2D uAdapt;
 uniform sampler2D uTorchMap;
 uniform sampler2D uSunMap;
 uniform mat4 uPane;
@@ -189,9 +188,10 @@ void main(){
     float rnd=hash(gl_FragCoord.xy+vec2(floor(uTime*48.),0));
     float ao=obscurance(vUv,zAt(vUv),hash(gl_FragCoord.xy));
     vec4 air=scatter(vUv,rnd,uSteps);
-    outColor=vec4(texture(uScene,vUv).rgb*ao*air.a+air.rgb,1.);
+    outColor=vec4(storeLight(readLight(texture(uScene,vUv).rgb)*ao*air.a+air.rgb),1.);
 }
 #else
+flat in vec4 vMeter;
 #include <stock>
 #include <edges>
 void main(){
@@ -203,11 +203,11 @@ void main(){
     uv.x+=uGlitch*(tear-.5)*(.036+.085*step(.88,tear))+.00022*(rnd-.5)*uFilm;
     uv=clamp(uv,.001,.999);
     vec2 shift=p*(.00285*r2*uFilm+.027*uGlitch+.007*uPressure);
-    vec3 center=texture(uScene,uv).rgb;
+    vec3 center=readLight(texture(uScene,uv).rgb);
     vec3 c=edgeFilter(uv,center);
     if(uFilm+uGlitch+uPressure>0.){
-        c.r=max(.0,c.r+texture(uScene,uv+shift).r-center.r);
-        c.b=max(.0,c.b+texture(uScene,uv-shift).b-center.b);
+        c.r=max(.0,c.r+readLight(texture(uScene,uv+shift).rgb).r-center.r);
+        c.b=max(.0,c.b+readLight(texture(uScene,uv-shift).rgb).b-center.b);
     }
     float z=zAt(uv);
 #ifdef RECONSTRUCT

@@ -1,13 +1,24 @@
 // Each quadrant records the light's view downwards. Values are (coverage,
-// sum of depth, sum of depth squared). The fourth component is reserved.
+// sum of depth, sum of depth squared), stored directly or packed into RGBA8.
 uniform int uAreaCount;
 uniform sampler2D uAreaMap;
 uniform vec4 uAreaLight[4];
 uniform vec4 uAreaShape[4];
 uniform vec3 uAreaFlux[4];
 
-float castCoverage(vec2 point, float lod, float receiver) {
-    vec3 s=textureLod(uAreaMap,point,lod).rgb;
+vec3 momentsAt(vec2 point, float lod, float extent) {
+    vec4 s=textureLod(uAreaMap,point,lod);
+#ifdef BYTE_LIGHT
+    // E[d^2] = E[d] - E[d(1-d)]. Decode the coverage-weighted
+    // values before dividing by the fraction of opaque samples.
+    float d=s.y+s.w/255.;
+    return vec3(s.x,d*extent,(d-.25*s.z)*extent*extent);
+#else
+    return s.xyz;
+#endif
+}
+float castCoverage(vec2 point, float lod, float receiver, float extent) {
+    vec3 s=momentsAt(point,lod,extent);
     if(s.x<.0006)return 0.;
     vec2 m=s.yz/s.x;
     float delta=max(0.,receiver-m.x);
@@ -16,7 +27,7 @@ float castCoverage(vec2 point, float lod, float receiver) {
     float variance=max(.000026,m.y-m.x*m.x-.00082*m.x*m.x);
     return s.x*delta*delta/(variance+delta*delta);
 }
-float fixtureCoverage(vec3 offset, vec3 n, vec4 shape) {
+float fixtureCoverage(vec3 offset, vec3 n, vec4 shape, float extent) {
     float depth=offset.y;
     if(depth<=.112)return 0.;
     vec2 uv=-offset.xz*vec2(.25,-.25)/depth;
@@ -28,7 +39,7 @@ float fixtureCoverage(vec3 offset, vec3 n, vec4 shape) {
     float room=max(1.,(.5-edge)*res);
     // An emitter's physical extent bounds the first blocker search.
     float initial=min(room*.58,clamp(.174*max(shape.x,shape.y)*res/depth,1.,res*.061));
-    vec3 sample0=textureLod(uAreaMap,p,max(0.,log2(initial))).rgb;
+    vec3 sample0=momentsAt(p,max(0.,log2(initial)),extent);
     if(sample0.x<.00017)return 0.;
     vec2 m=sample0.yz/sample0.x;
     float spread=sqrt(max(0.,m.y-m.x*m.x-.0009*m.x*m.x));
@@ -41,12 +52,12 @@ float fixtureCoverage(vec3 offset, vec3 n, vec4 shape) {
     float bias=.009+depth*(.0017+2.33*slope/res);
     float receiver=depth-bias;
     float level=max(.0,log2(max(.91,1.12*min(radius.x,radius.y))));
-    float center=castCoverage(p,level,receiver);
+    float center=castCoverage(p,level,receiver,extent);
     if(uLevel>2.5&&max(radius.x,radius.y)>.851){
         vec2 offset0=radius*(.294/res);
         vec2 offset1=offset0*vec2(1.,-1.);
-        float sum=castCoverage(p+offset0,level,receiver)+castCoverage(p-offset0,level,receiver);
-        sum+=castCoverage(p+offset1,level,receiver)+castCoverage(p-offset1,level,receiver);
+        float sum=castCoverage(p+offset0,level,receiver,extent)+castCoverage(p-offset0,level,receiver,extent);
+        sum+=castCoverage(p+offset1,level,receiver,extent)+castCoverage(p-offset1,level,receiver,extent);
         center=(sum+center*1.67)/5.67;
     }
     return center*shape.w*(1.-smoothstep(.38,.493,edge));
@@ -69,7 +80,7 @@ vec3 shadowEnergy(vec3 normal,vec3 geometric,vec3 direct,uvec4 masks,vec4 weight
         float vis=dot(vec4(notEqual(masks&uvec4(bit),uvec4(0))),weights);
         if(vis<.003)continue;
         vec4 shape=uAreaShape[i];
-        float block=fixtureCoverage(offset,geometric,shape);
+        float block=fixtureCoverage(offset,geometric,shape,lamp.y+.89);
         occluded[i]=block;
         float area=4.*shape.x*shape.y;
         float power=vis*block*offset.y*angle/(d2*(PI*d2+.18*area));

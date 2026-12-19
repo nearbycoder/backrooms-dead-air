@@ -18,18 +18,31 @@ export function shadowUniforms() {
   }
 }
 
-const capture = new T.ShaderMaterial({
-  glslVersion: T.GLSL3,
-  side: T.DoubleSide,
-  vertexShader: `out float z;
+const captureMaterial = (hdr: boolean) =>
+  new T.ShaderMaterial({
+    uniforms: { extent: { value: 1 } },
+    glslVersion: T.GLSL3,
+    side: T.DoubleSide,
+    vertexShader: `out float z;
     void main(){
       vec4 view=modelViewMatrix*vec4(position,1.);
       z=-view.z;
       gl_Position=projectionMatrix*view;
     }`,
-  fragmentShader: `in float z;out vec4 moments;
-    void main(){moments=vec4(1.,z,z*z,1.);}`,
-})
+    // The byte version splits normalized depth into two digits and uses
+    // the full fourth channel to encode a quadratic. All four values can
+    // be interpolated and mipmapped before recovering either moment.
+    fragmentShader: hdr
+      ? `in float z;out vec4 moments;
+    void main(){moments=vec4(1.,z,z*z,1.);}`
+      : `
+    uniform float extent;
+    in float z;out vec4 moments;
+    void main(){
+      float d=clamp(z/extent,0.,1.);
+      moments=vec4(1.,floor(255.*d)/255.,4.*d*(1.-d),fract(255.*d));
+    }`,
+  })
 const focalScale = 0.25
 const fov = (2 * Math.atan(0.5 / focalScale) * 180) / Math.PI
 
@@ -65,7 +78,9 @@ export class FixtureShadows {
   map?: T.WebGLRenderTarget
   draws = 0
   enabled = true
-  constructor() {
+  private capture: T.ShaderMaterial
+  constructor(private hdr: boolean) {
+    this.capture = captureMaterial(hdr)
     this.camera.layers.set(casterLayer)
   }
   private select(near: Plate[], eyeCamera: T.Camera, actor?: T.Object3D) {
@@ -120,7 +135,7 @@ export class FixtureShadows {
     if (this.map?.width !== size * 2) {
       this.map?.dispose()
       this.map = new T.WebGLRenderTarget(2 * size, 2 * size, {
-        type: T.HalfFloatType,
+        type: this.hdr ? T.HalfFloatType : T.UnsignedByteType,
         generateMipmaps: false,
         minFilter: T.LinearMipmapLinearFilter,
         magFilter: T.LinearFilter,
@@ -197,7 +212,7 @@ export class FixtureShadows {
       auto = gl.autoClear
     gl.getClearColor(this.clearColor)
     world.background = null
-    world.overrideMaterial = capture
+    world.overrideMaterial = this.capture
     gl.autoClear = true
     gl.setClearColor(0, 0)
     // A lamp's transport mask is local to one plate. Do not capture an
@@ -226,6 +241,7 @@ export class FixtureShadows {
         target.y -= 1
         camera.lookAt(target)
         camera.far = light.p[1] + 0.89
+        this.capture.uniforms.extent.value = camera.far
         camera.updateProjectionMatrix()
         camera.updateMatrixWorld()
         map.viewport.set((slot & 1) * size, (slot >> 1) * size, size, size)
@@ -254,6 +270,6 @@ export class FixtureShadows {
   }
   dispose() {
     this.release()
-    capture.dispose()
+    this.capture.dispose()
   }
 }

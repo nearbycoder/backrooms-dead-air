@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { radiance } from './radiance'
+import exposure from './shaders/exposure.glsl?raw'
 import full from './shaders/full.vert?raw'
 import post from './shaders/optics.frag?raw'
 import skylight from './shaders/skylight.glsl?raw'
@@ -7,11 +9,13 @@ import contact from './shaders/contact.glsl?raw'
 import stock from './shaders/stock.glsl?raw'
 import extract from './shaders/glare.frag?raw'
 import adapt from './shaders/meter.frag?raw'
-const image = post
-  .replace('#include <skylight>', skylight)
-  .replace('#include <stock>', stock)
-  .replace('#include <contact>', contact)
-  .replace('#include <edges>', edges)
+const image =
+  radiance +
+  post
+    .replace('#include <skylight>', skylight)
+    .replace('#include <stock>', stock)
+    .replace('#include <contact>', contact)
+    .replace('#include <edges>', edges)
 export const uniforms = <T extends Record<string, unknown>>(values: T) => {
   return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, { value: v }])) as {
     [K in keyof T]: { value: T[K] }
@@ -28,6 +32,13 @@ export function target(w: number, h: number, hdr: boolean, depth = false) {
     rt.depthTexture = new T.DepthTexture(w, h, T.UnsignedIntType)
     rt.depthTexture.minFilter = rt.depthTexture.magFilter = T.NearestFilter
   }
+  return rt
+}
+// Use the GPU's sRGB conversion for fine shadow detail in byte color
+// buffers. Depth, normal, lookup, mask and adaptation data stay linear.
+export function colorTarget(w: number, h: number, hdr: boolean, depth = false) {
+  const rt = target(w, h, hdr, depth)
+  if (!hdr) rt.texture.colorSpace = T.SRGBColorSpace
   return rt
 }
 export class FullPass {
@@ -85,9 +96,16 @@ export class Optics {
   veil: T.WebGLRenderTarget
   farTemp: T.WebGLRenderTarget
   adaptation: T.WebGLRenderTarget[]
-  down = new FullPass(extract, { source: null, scale: 1 })
+  down = new FullPass(radiance + extract, { source: null, scale: 1 })
   blur = new FullPass(blur, { source: null, direction: new T.Vector2() })
-  adapt = new FullPass(adapt, { source: null, meter: null, previous: null, delta: 0.016, hold: 0, base: 1 })
+  adapt = new FullPass(radiance + exposure + adapt, {
+    source: null,
+    meter: null,
+    previous: null,
+    delta: 0.016,
+    hold: 0,
+    base: 1,
+  })
   final = new FullPass(image, {
     uScene: null,
     uDepth: null,
@@ -177,18 +195,24 @@ export class Optics {
   private reconstruct = new FullPass('#define RECONSTRUCT\n' + image, {})
   inverse = new T.Matrix4()
   constructor(public hdr: boolean) {
-    this.scene = target(4, 4, hdr, true)
-    this.indirect = target(1, 1, hdr)
-    this.scattered = target(1, 1, hdr)
+    if (!hdr)
+      for (const pass of [this.down, this.adapt, this.final, this.reconstruct, this.passage])
+        pass.mat.defines.BYTE_LIGHT = 1
+    this.scene = colorTarget(4, 4, hdr, true)
+    this.indirect = colorTarget(1, 1, hdr)
+    this.scattered = colorTarget(1, 1, hdr)
     this.volume.mat.uniforms =
       this.lighting.mat.uniforms =
       this.reconstruct.mat.uniforms =
         this.final.mat.uniforms
-    this.bloom = target(4, 4, hdr)
-    this.temp = target(4, 4, hdr)
-    this.veil = target(4, 4, hdr)
-    this.farTemp = target(4, 4, hdr)
-    this.adaptation = [target(1, 1, hdr), target(1, 1, hdr)]
+    this.bloom = colorTarget(4, 4, hdr)
+    this.temp = colorTarget(4, 4, hdr)
+    this.veil = colorTarget(4, 4, hdr)
+    this.farTemp = colorTarget(4, 4, hdr)
+    // Decode once per fullscreen vertex. No per-fragment history fetches.
+    for (const pass of [this.final, this.reconstruct])
+      pass.mat.vertexShader = '#define EXPOSURE\n' + exposure + full
+    this.adaptation = [target(2, 1, false), target(2, 1, false)]
   }
   private spread(gl: T.WebGLRenderer, source: T.WebGLRenderTarget, temp: T.WebGLRenderTarget, size: number) {
     this.blur.set({ source: source.texture, direction: new T.Vector2(size / source.width, 0) })

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import overcast from './shaders/overcast.frag?raw'
 import { FullPass, target, uniforms } from './optics'
+import { radiance } from './radiance'
 import fragmentShader from './shaders/sky.frag?raw'
 import type { Destination } from '../world/outside/destinations'
 import { loadField } from './textures'
@@ -37,7 +38,7 @@ export function sky(id: string, sun: T.Vector3, daylight: T.Vector3) {
       vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
       gl_Position=clip.xyww;
     }`,
-    fragmentShader,
+    fragmentShader: radiance + fragmentShader,
   })
   const mesh = new T.Mesh(new T.BoxGeometry(2, 2, 2), mat)
   mesh.frustumCulled = false

@@ -39,3 +39,14 @@ export function monitor(p) {
   })
   return errors
 }
+
+// Send through page.addInitScript before loading the game. Keep WebGL 2
+// running on the same GPU and exercise the path without float attachments.
+export function byteColorBuffers() {
+  const gl = WebGL2RenderingContext.prototype
+  const extension = gl.getExtension
+  gl.getExtension = function (name) {
+    if (/^EXT_color_buffer_(half_)?float$/i.test(name)) return null
+    return extension.call(this, name)
+  }
+}

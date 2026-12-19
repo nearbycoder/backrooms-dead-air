@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { emission } from './radiance'
 import { mobileMaterial, parts } from './objects'
 import type { Plate } from './plate'
 import { type V, TAU, random } from '../world/math'
@@ -65,7 +66,7 @@ function beam() {
         float core=exp(-q.y*q.y*5.61);
         float extent=exp(-q.x*2.364)*(1.-smoothstep(.59,1.,q.x));
         float brightness=(.224+2.6*pow(incidence,21.))*core*extent;
-        color=vec4(vec3(1.,.805,.526)*brightness,1.);
+        color=emission(vec3(1.,.805,.526)*brightness,1.);
       }`,
   })
   const m = new T.Mesh(new T.PlaneGeometry(1, 1), mat)
@@ -169,7 +170,7 @@ function embers() {
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader:
-      'in float strength;out vec4 color;void main(){color=vec4(vec3(3.781,.78,.148)*strength,1.);}',
+      'in float strength;out vec4 color;void main(){color=emission(vec3(3.781,.78,.148)*strength,1.);}',
   })
   const mesh = new T.Mesh(g, m)
   mesh.frustumCulled = false
@@ -185,7 +186,10 @@ export class Weather {
     if (plate.room.id === 'camp') this.objects.push(fire(), embers())
     if (plate.room.id === 'farrow') this.objects.push((this.mill = rotor(plate)))
     if (plate.room.id === 'hollow-point') this.objects.push(beam(), gulls())
-    for (const m of this.objects) plate.scene.add(m)
+    for (const m of this.objects) {
+      if (m.material.blending === T.AdditiveBlending) emission(m.material, plate.byteLighting)
+      plate.scene.add(m)
+    }
   }
   quality(level: number) {
     for (const m of this.objects)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { byteUnlit, emission } from './radiance'
 import { casterLayer } from './fixture-shadows'
 import { Apparatus } from './installation'
 import { resolve, type Body } from '../game/physics'
@@ -235,7 +236,7 @@ function haloMaterial() {
     vertexShader: `out vec2 q;
       void main(){q=uv-.5;vec4 p=modelViewMatrix*vec4(0,0,0,1);p.xy+=position.xy;gl_Position=projectionMatrix*p;}`,
     fragmentShader: `in vec2 q;out vec4 color;uniform float time;
-      void main(){float k=length(q);float f=(.62+.38*sin(time*3.45));color=vec4(1.,.58,.106,f*(.23*exp(-k*k*32.)+1.89*exp(-k*k*641.)));}`,
+      void main(){float k=length(q);float f=(.62+.38*sin(time*3.45));color=emission(vec3(1.,.58,.106),f*(.23*exp(-k*k*32.)+1.89*exp(-k*k*641.)));}`,
   })
 }
 const mistShader = {
@@ -252,7 +253,7 @@ const mistShader = {
     intensity=.32*(1.-f*f);
   }`,
   fragmentShader: `in float intensity;out vec4 color;
-  void main(){vec2 p=gl_PointCoord-.5;float a=1.-smoothstep(.02,.5,length(p*vec2(2.2,1.)));color=vec4(.753,.912,1.,a*intensity);}`,
+  void main(){vec2 p=gl_PointCoord-.5;float a=1.-smoothstep(.02,.5,length(p*vec2(2.2,1.)));color=emission(vec3(.753,.912,1.),a*intensity);}`,
 }
 // A weak restoring current keeps toys near their authored position. Resolve in
 // the plate's local coordinates so the same pool can be visited at any rotation.
@@ -363,6 +364,7 @@ export class Decorations {
   ) {
     const { room } = plate
     this.mobile = mobileMaterial(plate)
+    emission(this.halo, plate.byteLighting)
     if (room.installation)
       this.apparatus = new Apparatus(room.installation, plate.data.movements, this.group, this.mobile)
     plate.scene.add(this.group)
@@ -391,6 +393,7 @@ export class Decorations {
       const picture = new T.TextureLoader().load(root + 'media/photos/' + room.id + '.webp')
       picture.colorSpace = T.SRGBColorSpace
       const mat = (this.print = new T.MeshBasicMaterial({ map: picture }))
+      if (plate.byteLighting) byteUnlit(mat)
       const g = new T.PlaneGeometry(0.264, 0.198)
       const print = new T.Mesh(g, mat)
       print.position.set(0, 0.023, 0.009)
@@ -436,6 +439,7 @@ export class Decorations {
           blending: T.AdditiveBlending,
           uniforms: { uTime: { value: 0 }, uBase: { value: room.spec.water ?? 0 }, uTop: { value: spot.y } },
         })
+        emission(mat, plate.byteLighting)
         const pts = new T.Points(g, mat)
         pts.layers.set(1)
         pts.position.set(spot.x, 0, spot.z)

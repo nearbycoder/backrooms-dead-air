@@ -1,11 +1,12 @@
 // Isolate moving shadows by hiding the moving geometry in the main camera.
 // Lighting, stationary furniture, view, exposure and film noise stay fixed.
-import { browser, local, monitor } from './browser.mjs'
+import { byteColorBuffers, browser, local, monitor } from './browser.mjs'
 import assert from 'node:assert/strict'
 const b = await browser()
 try {
   const p = await b.newPage({ viewport: { width: 1152, height: 648 } })
   const errors = monitor(p)
+  if (process.env.BYTE) await p.addInitScript(byteColorBuffers)
   await p.goto(local + 'tests/lab.html?level=4&solo')
   await p.waitForFunction(() => window.labReady)
   const report = await p.evaluate(async () => {
@@ -13,7 +14,6 @@ try {
     const { g, fx, decor, view } = window
     const shadow = g.fixtureShadows,
       webgl = g.gl.getContext()
-    if (!g.hdr) throw Error('Fixture shadows need a half-float framebuffer')
     async function load(...args) {
       fx.film = 0
       fx.exposureLock = false
@@ -88,9 +88,10 @@ try {
       levels.push([level, shadow.map?.width ?? 0, first, shadow.draws, g.active.area.uAreaCount.value])
     }
     if (webgl.getError()) throw Error('Invalid state after shadow pass')
-    return { rooms, rotated, hidden, hunter, levels }
+    return { float: g.hdr, rooms, rotated, hidden, hunter, levels }
   })
   console.log(JSON.stringify(report))
+  if (process.env.BYTE) assert.equal(report.float, false)
   assert.deepEqual(errors, [])
   const steady = ({ dark, bright }) => assert.ok(dark + bright < 48)
   for (const [room, values] of Object.entries(report.rooms)) {

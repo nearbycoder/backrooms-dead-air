@@ -60,7 +60,10 @@ export class Doorway {
     public engine: Engine,
     public door: Passage,
   ) {
-    if (!engine.hdr) this.light.texture.type = this.target.texture.type = T.UnsignedByteType
+    if (!engine.hdr) {
+      this.light.texture.type = this.target.texture.type = T.UnsignedByteType
+      this.light.texture.colorSpace = this.target.texture.colorSpace = T.SRGBColorSpace
+    }
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
     if (door.id === CAR) {

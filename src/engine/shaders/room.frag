@@ -249,6 +249,15 @@ vec2 wakeNormal(float aa){
     }
     return slope*strength;
 }
+vec3 sceneColor(vec3 c){
+    // A coarse probe mip covers whole rows of windows. Averaging
+    // compressed highlights here would discard much of their light.
+#ifdef BYTE_LIGHT
+    if(uPass==2.)return c/glareRange;
+#endif
+    // The shop's monochrome security feeds use their own display curve.
+    return uPass>2.5?c:storeLight(c);
+}
 void main(){
     if(uPass==1.&&(vP.y<=uMirrorLine+.006||vResponse.x==9.||vResponse.x==23.))discard;
     vec3 baseN=normalize(vN)*(gl_FrontFacing?1.:-1.);
@@ -292,20 +301,20 @@ void main(){
         float lum=dot(past,vec3(.2126,.7152,.0722));
         float scan=.86+.14*sin(vUv.y*1341.+uTime*7.42);
         vec3 film=mix(past,vec3(lum),.71)*vec3(.77,.86,1.)*2.19;
-        outColor=vec4((film+.031+.067*grain)*scan,1.);
+        outColor=vec4(sceneColor((film+.031+.067*grain)*scan),1.);
         return;
     }
     if(style==13){
         float glass=grain(vUv*vec2(15,7));
         float sky=smoothstep(.015,.27,vUv.y);
         col*=mix(vec3(1.,.85,.61),vec3(.84,.93,1.),sky)*(.6+.54*glass);
-        outColor=vec4(col*vResponse.w,1.);
+        outColor=vec4(sceneColor(col*vResponse.w),1.);
         return;
     }
     if(style==11){
         vec3 glass=transmission(vLocal-vec3(0,.001,0));
         float glassNoise=noise(vLocal.xz*9.)*.24+.88;
-        outColor=vec4(glass*glassNoise*(glass.r+glass.g+glass.b<.23?.8:2.61),1.);
+        outColor=vec4(sceneColor(glass*glassNoise*(glass.r+glass.g+glass.b<.23?.8:2.61)),1.);
         return;
     }
     if(vSurface.x<.01&&baseN.y>.96){tex=(transpose(mat3(uWorldRoom))*vLocal).xz+uRoll;projected=V.xz;}
@@ -497,7 +506,7 @@ void main(){
         col+=vec3(.026,.057,.113)*floorBand*step(.769,hash(vec2(phase,2.)));
         float haze=1.-exp(-pow(dist*uFog,1.912)*.288);
         vec3 skyline=mix(col,uHaze,haze);
-        outColor=vec4(mix(skyline,uHaze,smoothstep(131.,164.,dist)),1.);
+        outColor=vec4(sceneColor(mix(skyline,uHaze,smoothstep(131.,164.,dist))),1.);
         return;
     }
     if(style==32){
@@ -832,5 +841,5 @@ void main(){
     // Static probe captures store the radial hit distance in the otherwise
     // unused alpha channel. The mirror camera still needs its ghost mask.
     if(uPass>1.5)alpha=clamp(dist/uProbeRange,.0001,1.);
-    outColor=vec4(clamp(result,vec3(0),vec3(48)),alpha);
+    outColor=vec4(sceneColor(clamp(result,vec3(0),vec3(48))),alpha);
 }

@@ -1,5 +1,6 @@
 import { timing } from './calibration'
 import { Air } from './air'
+import { linearRange } from './radiance'
 import { FixtureShadows } from './fixture-shadows'
 import { DrawOrigin } from './origin'
 import { Traces, sleepingWaves } from './traces'
@@ -10,7 +11,7 @@ import { Monitors } from './monitors'
 import { Projector } from './projector'
 import { furniture } from './props'
 import * as T from 'three'
-import { Optics, FullPass, target, uniforms, type FrameFX } from './optics'
+import { Optics, FullPass, target, colorTarget, uniforms, type FrameFX } from './optics'
 import { type Placement, shadowMaterial, Plate, buildTemplate, type Template, type Maps } from './plate'
 import { Signs } from './signs'
 import { surfaces } from './textures'
@@ -114,9 +115,9 @@ export class Engine {
   }
   optics: Optics
   display: ExtendedDisplay
-  projector = new Projector()
+  projector: Projector
   monitors = new Monitors()
-  dust = new Dust()
+  dust: Dust
   traces = new Traces()
   readonly origin = new DrawOrigin()
   private worldGrid = new T.Vector3()
@@ -150,7 +151,7 @@ export class Engine {
   mirrorVP = new T.Matrix4()
   private waterPlane = new T.Vector4()
   private farCorner = new T.Vector4()
-  fixtureShadows = new FixtureShadows()
+  fixtureShadows: FixtureShadows
   atmosphere = new Air()
   motion = target(768, 768, false, true)
   motionVP = new T.Matrix4()
@@ -201,13 +202,16 @@ export class Engine {
       ).includes(4)
     this.supportsCoverage =
       gl.capabilities.maxSamples >= 4 &&
-      supported(this.hdr ? context.RGBA16F : context.RGBA8) &&
+      supported(this.hdr ? context.RGBA16F : context.SRGB8_ALPHA8) &&
       supported(context.DEPTH_COMPONENT24)
     this.display = new ExtendedDisplay(canvas)
+    this.fixtureShadows = new FixtureShadows(this.hdr)
     this.optics = new Optics(this.hdr)
+    this.projector = new Projector(this.hdr)
+    this.dust = new Dust(this.hdr)
     this.camera.layers.enable(1)
     this.camera.layers.enable(2)
-    this.grid = target(144, 8, this.hdr)
+    this.grid = colorTarget(144, 8, this.hdr)
     this.gi = new FullPass(bounce, {
       uDepth: null,
       uColor: null,
@@ -218,7 +222,7 @@ export class Engine {
       uGrid: this.gridOrigin,
       uSamples: 24,
     })
-    this.mirror = target(32, 32, this.hdr, true)
+    this.mirror = colorTarget(32, 32, this.hdr, true)
     this.mirror.texture.generateMipmaps = true
     this.mirror.texture.minFilter = T.LinearMipmapLinearFilter
     this.camera.rotation.order = 'YXZ'
@@ -249,7 +253,7 @@ export class Engine {
       shop ? furniture(shop.room.models, undefined, compact) : undefined,
       shop ? this.template(shop) : undefined,
     ])
-    this.maps = { ...tex, signs: this.signs }
+    this.maps = { ...tex, signs: this.signs, hdr: this.hdr }
     if (assets) this.preparedStore = { compact, assets }
   }
   private async refreshProps(small: boolean, generation: number) {
@@ -632,13 +636,20 @@ export class Engine {
       generateMipmaps: false,
       minFilter: T.LinearMipmapLinearFilter,
     })
+    if (!this.hdr) rt.texture.colorSpace = T.SRGBColorSpace
     this.gl.initRenderTarget(rt)
     rt.texture.generateMipmaps = true
     const reach = p.room.spec.exterior ? 119 : 32
     const cube = new T.CubeCamera(0.06, reach, rt)
     cube.position.copy(this.camera.position)
     this.all({ uPass: 2, uFlash: 0, uProbeRange: reach })
-    cube.update(this.gl, this.scene)
+    const background = this.scene.background as T.Color
+    if (!this.hdr) background.multiplyScalar(1 / linearRange)
+    try {
+      cube.update(this.gl, this.scene)
+    } finally {
+      if (!this.hdr) background.setRGB(this.air.x, this.air.y, this.air.z)
+    }
     if (again) {
       p.secondCube = rt
       p.secondProbe.copy(cube.position)
@@ -746,7 +757,7 @@ export class Engine {
       if (planes.length === 0) planes.push({ height, rt: this.mirror, vp: this.mirrorVP })
       else if (plate.distance < 4 && this.level >= 2) {
         if (!this.alternate) {
-          const rt = (this.alternate = target(this.mirror.width, this.mirror.height, this.hdr, true))
+          const rt = (this.alternate = colorTarget(this.mirror.width, this.mirror.height, this.hdr, true))
           rt.texture.generateMipmaps = true
           rt.texture.minFilter = T.LinearMipmapLinearFilter
         }
@@ -850,7 +861,7 @@ export class Engine {
       other = suns[1],
       shadow = !!sun && (this.level > 0 || !!sun.room.spec.exterior)
     if (shadow) this.movingSun(sun)
-    if (this.hdr) this.fixtureShadows.render(gl, this.scene, near, camera, this.level)
+    this.fixtureShadows.render(gl, this.scene, near, camera, this.level)
     if (fx.torch) this.torch(fx.bounce)
     this.traces.update(fx.time, p.room.spec.exterior)
     p.sky?.prepare(gl, fx.time, this.level)

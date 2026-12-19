@@ -1,9 +1,10 @@
-import { browser, local, monitor } from './browser.mjs'
+import { byteColorBuffers, browser, local, monitor } from './browser.mjs'
 import assert from 'node:assert/strict'
 const b = await browser()
 try {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } })
   const errors = monitor(p)
+  if (process.env.BYTE) await p.addInitScript(byteColorBuffers)
   await p.goto(local + 'tests/lab.html?level=5')
   await p.waitForFunction(() => window.labReady)
   const data = await p.evaluate(async () => {
@@ -15,8 +16,9 @@ try {
       const sample = g.hdr ? new Uint16Array(144 * 8 * 4) : new Uint8Array(144 * 8 * 4)
       g.gl.readRenderTargetPixels(rt, 0, 0, 144, 8, sample)
       const values = []
+      const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
       for (let i = 0; i < sample.length; i++)
-        if (i % 4 !== 3) values.push(g.hdr ? DataUtils.fromHalfFloat(sample[i]) : sample[i] / 255)
+        if (i % 4 !== 3) values.push(g.hdr ? DataUtils.fromHalfFloat(sample[i]) : linear(sample[i] / 255))
       return values
     }
     const energy = (a) => a.reduce((acc, s) => acc + s, 0)
