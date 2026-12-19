@@ -15,7 +15,7 @@ Open [the local game](http://127.0.0.1:5173/). A second terminal can run `npm te
 
 ## Verifying a release
 
-The Node tests cover placement, route continuity, encounters, portal clearances, lightmap inputs and dimensions, model data and quality budgets. The framebuffer and interaction tests use Playwright. Install Chromium once with `npx playwright install chromium`. The browser helper can also use a Chromium executable specified by `CHROME`. For the site, smoke and first-run tests you can also install Playwright Firefox and WebKit and set `ENGINE=firefox` or `ENGINE=webkit`. Use a GPU for profiling. `CPU=1` is for software-rendered checks.
+The Node tests cover placement, route continuity, encounters, portal clearances, lightmap inputs and dimensions, model data and quality budgets. The framebuffer and interaction tests use Playwright. Install Chromium once with `npx playwright install chromium`. The browser helper can also use a Chromium executable specified by `CHROME`. For the site, studies, smoke and first-run tests you can also install Playwright Firefox and WebKit and set `ENGINE=firefox` or `ENGINE=webkit`. Use a GPU for profiling. `CPU=1` is for software-rendered checks.
 
 Run `npm run test:browser` for the browser integration suite. It starts its own isolated Vite server. You can also select cases by name, for example `npm run test:browser -- doors portals`.
 
@@ -23,6 +23,7 @@ With the development server running, these commands exercise individual parts of
 
 ```sh
 node tests/site.mjs
+node tests/studies.mjs
 node tests/smoke.mjs
 node tests/stockroom.mjs
 node tests/swing.mjs
@@ -95,7 +96,7 @@ The HDR test uses a simulated display capability with actual WebGPU readback. On
 - Run `FULL_DECODE=1 npm test` to decode every release lightmap, regenerate each compact layout in memory and compare all its pixels. The regular tests check all digests and dimensions and decode a sample of the compact maps.
 - Run `CHANNEL_RUNS=10 node --import tsx --test tests/channel.test.ts` to walk to all 64 Channel 09 subjects on each of ten map seeds. Use `COMPLETE=1 npm run test:browser -- channel` to capture all scenes on desktop and touch layouts and test the saved pictures and calls.
 - Run `THROTTLE=10 node tests/startup.mjs` after a build to simulate a cold launch at 10 Mbit/s with 70 ms of latency. The startup, stream and atlas tests start isolated local servers as needed.
-- `SITE=https://nearbycoder.github.io/backrooms-dead-air/ node tests/site.mjs` checks the public URL. The smoke, mobile, first-run and startup tests accept the same override. The first-run test follows the radio using ordinary keyboard input, collects and plays a tape, reloads the page and checks the saved game. Deeper tests use development hooks that are excluded from the production bundle.
+- `SITE=https://nearbycoder.github.io/backrooms-dead-air/ node tests/site.mjs` checks the public URL. The studies, smoke, mobile, first-run and startup tests accept the same override. The first-run test follows the radio using ordinary keyboard input, collects and plays a tape, reloads the page and checks the saved game. Deeper tests use development hooks that are excluded from the production bundle.
 
 ## Rebuilding the assets
 
@@ -153,6 +154,10 @@ The first integrates the GGX response and packs the [panel lighting matrices](..
 ### Surface maps and cover
 
 The [material list](materials.md) links to the original CC0 scans. `node tools/materials.mjs` downloads and verifies them, then builds the texture arrays’ source images. It uses curl, Sharp and a local cache. Run `node tools/tufts.mjs` to regenerate the carpet loops. Follow these steps with `node tools/compact.mjs`. `node tools/film.mjs` generates the graphic grain and print mask. The [cover artwork and prompt](art.md) are separate from the playable geometry.
+
+### Lighting comparisons
+
+Run `npm run studies` to capture the [six studies](https://nearbycoder.github.io/backrooms-dead-air/lighting/). The [capture script](../tools/studies.mjs) starts a local Vite server and renders matching pairs on Native with fixed camera, time, exposure and white balance. Each pair changes one lighting feature. It writes 1920 × 1080 and 960 × 540 WebPs and a thumbnail into `public/lighting/frames/`. To refresh just the stained glass and doorway studies, run `npm run studies -- bath field`. The game never loads these images. Run `npm run test:browser -- site studies` to check the link from About, image selection, touch and keyboard input, history, and recovery from a failed or delayed request.
 
 ### Sound and footage
 

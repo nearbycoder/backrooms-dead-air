@@ -17,8 +17,21 @@ try {
     await p.evaluate(() => document.fonts.ready)
     await p.waitForSelector('#play')
     assert.ok(
-      !loads.some((url) => url.endsWith('.mp4') || url.includes('/light/') || url.includes('/geometry/')),
+      !loads.some(
+        (url) =>
+          url.endsWith('.mp4') ||
+          url.includes('/light/') ||
+          url.includes('/geometry/') ||
+          url.includes('/lighting/'),
+      ),
     )
+    await p.click('#about')
+    assert.equal(
+      await p.getByRole('link', { name: 'Compare lighting in six scenes' }).getAttribute('href'),
+      './lighting/',
+    )
+    await p.click('#closeModal')
+    await p.waitForSelector('dialog', { state: 'hidden' })
     const landing = await p.evaluate(() =>
       performance.getEntriesByType('resource').reduce((a, r) => a + r.transferSize, 0),
     )

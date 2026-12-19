@@ -22,6 +22,7 @@
     "stages": "tsx tools/stages.ts",
     "trailer": "node tools/cinema/render.mjs && node tools/cinema/sound.mjs && node tools/cinema/encode.mjs",
     "stills": "node tools/stills.mjs",
+    "studies": "node tools/studies.mjs",
     "curate": "tsx tools/curate.ts",
     "recordings": "tsx tools/cinema/readings.ts && node tools/cinema/captions.mjs && node tools/cinema/tapes.mjs && node tools/cinema/screens.mjs",
     "screens": "node tools/cinema/screens.mjs",

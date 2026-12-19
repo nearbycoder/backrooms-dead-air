@@ -7,6 +7,7 @@ import fs from 'node:fs'
 
 const cases = [
   'site',
+  'studies',
   'smoke',
   'stockroom',
   'swing',

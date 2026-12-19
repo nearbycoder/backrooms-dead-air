@@ -2,7 +2,7 @@
 
 # Backrooms · Dead Air
 
-[**Play in your browser**](https://nearbycoder.github.io/backrooms-dead-air/) · [Watch the trailer](https://nearbycoder.github.io/backrooms-dead-air/media/trailer.mp4) · [How the world is built](docs/world.md) · [Build and test](docs/build.md)
+[**Play in your browser**](https://nearbycoder.github.io/backrooms-dead-air/) · [Watch the trailer](https://nearbycoder.github.io/backrooms-dead-air/media/trailer.mp4) · [Compare lighting](https://nearbycoder.github.io/backrooms-dead-air/lighting/) · [How the world is built](docs/world.md) · [Build and test](docs/build.md)
 
 It’s October 14, 1998. You’re closing After Hours Video. Someone just returned a tape of the stockroom, filmed from inside the wall.
 

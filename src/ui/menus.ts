@@ -198,7 +198,7 @@ export class Menus {
         '<p>October 14, 1998. You’re closing up After Hours Video when a tape comes through the return slot. Someone has filmed the stockroom from inside the wall.</p>' +
         '<p>Dead Air is an independent first-person survival horror game inspired by the Backrooms internet legend. The maze changes with every run.</p>' +
         '<p class="fine">This game includes sudden sounds, flashing lights and pursuit. You can reduce motion and disable flashes in Settings.</p>' +
-        '<p class="fine">Built with Three.js, Blender and original light transport code. <a href="./licenses/ltc.txt" target="_blank" rel="noreferrer">Panel lighting credits</a>. Surface scans courtesy of <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>. <a href="https://github.com/nearbycoder/backrooms-dead-air" target="_blank" rel="noreferrer">View on GitHub</a>.</p>' +
+        '<p class="fine">Built with Three.js, Blender and original light transport code. <a href="./lighting/" target="_blank" rel="noreferrer">Compare lighting in six scenes</a>. <a href="./licenses/ltc.txt" target="_blank" rel="noreferrer">Panel lighting credits</a>. Surface scans courtesy of <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a>. <a href="https://github.com/nearbycoder/backrooms-dead-air" target="_blank" rel="noreferrer">View on GitHub</a>.</p>' +
         '<div class="tools">' +
         button('guide', 'How to play') +
         button('back', 'Back', 'play') +

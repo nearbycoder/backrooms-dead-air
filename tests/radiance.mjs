@@ -13,7 +13,7 @@ const scenes = [
   ['dry-hall', 2.122, 7.63, 0.923, -0.167, 1.61],
   ['rupture', 0.01, 8.5, 0.18, 0.004, 1.61],
   ['camp', 0.846, 27.981, 0.22, 0.039, 1.64, true],
-  ['lantern-bath', -0.1, 8.4, 0, -0.112, 1.61],
+  ['lantern-bath', -0.633, 7.88, 0, -0.125, 1.48],
 ]
 async function capture(b, bytes, level) {
   const p = await b.newPage({ viewport })

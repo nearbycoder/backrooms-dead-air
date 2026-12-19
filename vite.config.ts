@@ -9,6 +9,11 @@ for (const file of readdirSync(media, { recursive: true, encoding: 'utf8' }).sor
   if (/\.(mp4|webp|vtt)$/.test(file)) cut.update(file).update(readFileSync(new URL(file, media)))
 }
 const mediaVersion = cut.digest('hex').slice(0, 10)
+// The comparison gallery is independent from the game and its media.
+const frames = new URL('./public/lighting/frames/', import.meta.url)
+const gallery = createHash('sha256')
+for (const file of readdirSync(frames).sort())
+  if (file.endsWith('.webp')) gallery.update(file).update(readFileSync(new URL(file, frames)))
 const meshVersion = createHash('sha256')
   .update(readFileSync(new URL('./public/geometry/library.json', import.meta.url)))
   .update(readFileSync(new URL('./public/geometry/compact/library.json', import.meta.url)))
@@ -28,6 +33,7 @@ export default defineConfig({
   base: './',
   define: {
     'import.meta.env.MEDIA_VERSION': JSON.stringify(mediaVersion),
+    'import.meta.env.STUDY_VERSION': JSON.stringify(gallery.digest('hex').slice(0, 10)),
     'import.meta.env.MESH_VERSION': JSON.stringify(meshVersion),
     'import.meta.env.LIGHT_VERSION': JSON.stringify(lightVersion),
     'import.meta.env.PASSAGE_VERSION': JSON.stringify(passageVersion),
@@ -37,6 +43,7 @@ export default defineConfig({
     assetsInlineLimit: 1024,
     chunkSizeWarningLimit: 750,
     rolldownOptions: {
+      input: { game: 'index.html', studies: 'lighting/index.html' },
       output: {
         codeSplitting: {
           groups: [{ name: 'three', test: /node_modules[\\\/]three[\\\/]build[\\\/]three\.module/ }],

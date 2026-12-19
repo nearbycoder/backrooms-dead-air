@@ -137,4 +137,6 @@ Geometry loads by prop family or page. A worker assembles material batches and s
 
 ### Ways to check the result
 
+[Drag the divider across six pairs of game captures](https://nearbycoder.github.io/backrooms-dead-air/lighting/) to compare bounced light, shafts in the air, stained glass, the flashlight, puddle reflections and sunlight entering through a doorway. In the game, **G** toggles bounced light while you walk.
+
 [Door tests](../tests/doors.mjs) compare frames separated by ten micrometers at a seam, with fixed exposure and grain turned off. They run in both directions with and without the flashlight. [Lighting tests](../tests/lighting.mjs) compare light contributions. [The bake test](../tests/lightmaps.test.ts) verifies the release matches the source geometry, lamp positions, tracer and atlas dimensions. The [streaming test](../tests/stream.mjs) renders a long walk under WebGL. The separate [endurance test](../tests/endurance.ts) follows an accelerated route with the actual movement and collision code. Its duration estimate uses the normal 2.54 m/s walking speed.
