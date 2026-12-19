@@ -34,15 +34,20 @@
     "count": 64,
     "triangles": 87876
   },
+  "booth": {
+    "bytes": 376601,
+    "count": 64,
+    "triangles": 83512
+  },
   "cabinet": {
     "bytes": 90959,
     "count": 64,
     "triangles": 19072
   },
   "car": {
-    "bytes": 208496,
+    "bytes": 3773327,
     "count": 64,
-    "triangles": 43264
+    "triangles": 478544
   },
   "cart": {
     "bytes": 154216,
@@ -89,6 +94,11 @@
     "count": 64,
     "triangles": 27928
   },
+  "dish": {
+    "bytes": 701992,
+    "count": 64,
+    "triangles": 92416
+  },
   "dolly": {
     "bytes": 167214,
     "count": 64,
@@ -98,6 +108,11 @@
     "bytes": 66752,
     "count": 64,
     "triangles": 13988
+  },
+  "duck": {
+    "bytes": 1272247,
+    "count": 64,
+    "triangles": 179352
   },
   "fan": {
     "bytes": 332643,
@@ -113,6 +128,11 @@
     "bytes": 96189,
     "count": 64,
     "triangles": 6144
+  },
+  "gas": {
+    "bytes": 422782,
+    "count": 64,
+    "triangles": 75776
   },
   "gurney": {
     "bytes": 160363,
@@ -134,10 +154,20 @@
     "count": 64,
     "triangles": 21672
   },
+  "lifering": {
+    "bytes": 519693,
+    "count": 64,
+    "triangles": 106488
+  },
   "locker": {
     "bytes": 118543,
     "count": 64,
     "triangles": 24320
+  },
+  "lounger": {
+    "bytes": 462500,
+    "count": 64,
+    "triangles": 79944
   },
   "maize": {
     "bytes": 38591,
@@ -189,10 +219,20 @@
     "count": 64,
     "triangles": 41620
   },
+  "pony": {
+    "bytes": 1708730,
+    "count": 64,
+    "triangles": 230016
+  },
   "pram": {
     "bytes": 1397595,
     "count": 64,
     "triangles": 198784
+  },
+  "projector": {
+    "bytes": 714610,
+    "count": 64,
+    "triangles": 126464
   },
   "rack": {
     "bytes": 333947,
@@ -233,6 +273,11 @@
     "bytes": 70131,
     "count": 64,
     "triangles": 17072
+  },
+  "swing": {
+    "bytes": 1211031,
+    "count": 64,
+    "triangles": 227896
   },
   "table": {
     "bytes": 47391,
