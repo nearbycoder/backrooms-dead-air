@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { browser, local, monitor } from './browser.mjs'
 const b = await browser()
+const storeMap = /\/light\/(?:compact\/)?store\.webp(?:\?.*)?$/
 try {
   const p = await b.newPage({ viewport: { width: 900, height: 515 } })
   const errors = monitor(p)
   await p.addInitScript(() => localStorage.setItem('deadair.settings', JSON.stringify({ quality: 1 })))
   let failed = 0
-  await p.route('**/light/store.webp', async (request) => {
+  await p.route(storeMap, async (request) => {
     if (!failed++) await request.fulfill({ status: 503, body: 'Try later' })
     else await request.continue()
   })
@@ -72,12 +73,12 @@ try {
   const hold = new Promise((resolve) => {
     unblock = resolve
   })
-  await q.route('**/light/store.webp', async (request) => {
+  await q.route(storeMap, async (request) => {
     await hold
     await request.continue()
   })
   await q.goto(local)
-  const download = q.waitForRequest('**/light/store.webp')
+  const download = q.waitForRequest(storeMap)
   await q.click('#play')
   await download
   await q.click('#cancelLoad')
